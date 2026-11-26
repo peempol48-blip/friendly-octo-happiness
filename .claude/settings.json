@@ -1,0 +1,3 @@
+{"permissions":{"deny":["Read(./.env)","Read(./.env.*)","Edit(./.env)","Read(./holdout/**)",
+"Bash(cat .env)","Bash(uv run python run_lab.py holdout:*)","Bash(python run_lab.py holdout:*)",
+"Bash(git tag prereg-v1:*)","Bash(git tag holdout-ready:*)","Bash(git push:*)"]}}
