@@ -109,3 +109,30 @@ def test_download_prices_refuses_a_mostly_empty_result(tmp_path):
     with pytest.raises(FetchError):
         download_prices([f"T{i}" for i in range(10)], tmp_path, start="2020-01-01", end="2020-03-01",
                         downloader=dead, batch_size=5, sleep_s=0, max_retries=1, min_kept_share=0.5)
+
+
+def test_http_get_falls_back_across_tls_profiles(monkeypatch):
+    import src.data.fetch as f
+
+    tried = []
+
+    class Resp:
+        status_code = 200
+        content = b"ok"
+
+        def raise_for_status(self):
+            return None
+
+    class Sess:
+        def __init__(self, prof):
+            self.prof = prof
+
+        def get(self, url, timeout):
+            tried.append(self.prof)
+            if self.prof != "chrome":
+                raise ConnectionError("reset by server")
+            return Resp()
+
+    monkeypatch.setattr(f, "_session_for", lambda prof: Sess(prof))
+    assert f.http_get("https://example.test/x").content == b"ok"
+    assert tried[:2] == ["safari", "chrome"]

@@ -229,10 +229,35 @@ def make_yf_downloader(session=None):
     return dl
 
 
-def _get(url: str, **kw) -> requests.Response:
-    r = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=60, **kw)
-    r.raise_for_status()
-    return r
+TLS_PROFILES = ("safari", "chrome", None)
+
+
+def _session_for(prof):
+    """A curl_cffi session with a browser TLS profile; plain requests when prof is None."""
+    if prof is None:
+        s = requests.Session()
+        s.headers["User-Agent"] = USER_AGENT
+        return s
+    from curl_cffi import requests as creq
+
+    return creq.Session(impersonate=prof)
+
+
+def http_get(url: str, timeout: float = 60):
+    """GET with TLS-profile fallback: some data hosts reset python-requests' TLS handshake."""
+    last = None
+    for prof in TLS_PROFILES:
+        try:
+            r = _session_for(prof).get(url, timeout=timeout)
+            r.raise_for_status()
+            return r
+        except Exception as e:  # noqa: BLE001 - try the next profile
+            last = e
+    raise FetchError(f"GET {url} failed with every TLS profile: {last}")
+
+
+def _get(url: str):
+    return http_get(url)
 
 
 # --------------------------------------------------------------------------- orchestration
