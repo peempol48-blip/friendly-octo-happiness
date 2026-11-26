@@ -1,0 +1,61 @@
+from pathlib import Path
+
+import pytest
+import yaml
+
+from src.config import ConfigError, config_hash, load_config
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_experiment_config_loads_with_locked_values():
+    cfg = load_config(ROOT / "config" / "experiment.yaml")
+    assert cfg.version == 3
+    assert cfg.seed == 20261127
+    assert cfg.universe.min_eligible == 100
+    assert str(cfg.periods.train[0]) == "2001-01-01"
+    assert cfg.periods.holdout[1] == "snapshot_end"
+    assert cfg.market_state.stress_lookback == 756
+    assert cfg.weights_mom.market_only.down_stress == 0.25
+    assert cfg.weights_mom.factor_only.mom_stronger == 0.65
+    assert cfg.costs_bps.base == 7
+    assert cfg.gates.dsr_min == 0.95
+
+
+def test_fixture_config_has_same_schema_and_synthetic_dates():
+    cfg = load_config(ROOT / "config" / "fixture.yaml")
+    assert cfg.universe.min_eligible == 20
+    assert cfg.market_state.stress_lookback == 126
+    assert cfg.evaluation.bootstrap.n == 500
+    assert str(cfg.periods.holdout[0]) == "2020-01-01"
+
+
+def test_unknown_key_is_an_error(tmp_path):
+    raw = yaml.safe_load((ROOT / "config" / "experiment.yaml").read_text(encoding="utf-8"))
+    raw["universe"]["surprise"] = 1
+    p = tmp_path / "bad.yaml"
+    p.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    with pytest.raises(ConfigError):
+        load_config(p)
+
+
+def test_config_hash_is_stable_and_sensitive(tmp_path):
+    p = ROOT / "config" / "experiment.yaml"
+    a = load_config(p)
+    b = load_config(p)
+    assert config_hash(a) == config_hash(b)
+    assert len(config_hash(a)) == 64
+    raw = yaml.safe_load(p.read_text(encoding="utf-8"))
+    raw["costs_bps"]["base"] = 8
+    q = tmp_path / "c.yaml"
+    q.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    assert config_hash(load_config(q)) != config_hash(a)
+
+
+def test_period_bounds_resolve_snapshot_end():
+    cfg = load_config(ROOT / "config" / "experiment.yaml")
+    start, end = cfg.period_bounds("holdout", data_end="2026-11-20")
+    assert str(start.date()) == "2019-01-01"
+    assert str(end.date()) == "2026-11-20"
+    assert str(cfg.holdout_start.date()) == "2019-01-01"
+    assert str(cfg.dev_end.date()) == "2018-12-31"

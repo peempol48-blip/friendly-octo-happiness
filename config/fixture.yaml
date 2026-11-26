@@ -1,0 +1,51 @@
+# Synthetic-market config: same schema as experiment.yaml, synthetic dates.
+# Used only with --fixture (offline). Nothing here touches real data or runs/ledger.csv.
+version: 3
+seed: 20261127
+data:
+  snapshot_id: fixture
+  constituents_repo: fixture
+  price_start: 2014-01-01
+  index_start: 2014-01-01
+  yfinance: {auto_adjust: false, repair: false, batch_size: 50, sleep_s: 0.0, max_retries: 1}
+  coverage_warn: 0.90
+  delist_haircut: {base: 0.0, stress: -0.30}
+  ticker_reuse_gap_days: 30
+  end_of_data_pending_days: 10
+universe: {start: 2016-01-01, min_eligible: 20}
+periods:
+  warmup: [2015-01-01, 2015-12-31]
+  train: [2016-01-01, 2017-12-31]
+  validation: [2018-01-01, 2019-12-31]
+  holdout: [2020-01-01, snapshot_end]
+factors:
+  momentum: {lookback: 252, skip: 21, min_obs: 220}
+  low_vol: {window: 63, min_obs: 55}
+market_state: {trend_sma: 200, vol_window: 21, stress_lookback: 126, stress_pct: 80}
+factor_strength: {active_window: 63}
+active_downside: {window: 21, history_min_days: 252}
+weights_mom:
+  static: 0.50
+  market_only: {up_calm: 0.50, up_stress: 0.50, down_calm: 0.40, down_stress: 0.25}
+  factor_only: {mom_stronger: 0.65, lv_stronger: 0.35, neutral: 0.50}
+  both: mean
+  static_matched: true
+execution: {rebalance: month_end, cash_rate: DTB3}
+costs_bps: {base: 7, sensitivity: [10, 20], break_even: {lo: 0, hi: 500, tol: 0.5}}
+evaluation:
+  nw_lag: 3
+  bootstrap: {block_months: 6, n: 500}
+  subperiods:
+    train: [[2016-01-01, 2016-12-31], [2017-01-01, 2017-12-31]]
+    validation: [[2018-01-01, 2018-12-31], [2019-01-01, 2019-12-31]]
+gates: {t_known: 2.0, t_new: 3.0, p_timing: 0.10, p_state: 0.05, state_min_months: 24,
+        state_min_episodes: 3, dsr_min: 0.95, accounting_tol: 1.0e-8, weight_sum_tol: 1.0e-9}
+agent:
+  provider: mock
+  model: claude-sonnet-5-5
+  reviewer_model: claude-haiku-5-5
+  max_usd_per_call: 1.00
+  budget_per_session: 1
+  allowed_period: validation
+  registry: {hold_buffer: [0.25, 0.30, 0.40]}
+  demo_default: {type: hold_buffer, params: {buffer: 0.25}}
