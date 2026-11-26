@@ -17,10 +17,10 @@ Rulings and ambiguities live in QUESTIONS.md.
 
 ### M1 · Data
 
-- [ ] fetch with resume and manifest
-- [ ] build: calendar, universe, ticker candidates, reuse guard, adjustment, quality flags, overrides, price status, split, `PITView`
-- [ ] coverage report (dates ≤ 2018 only, two ratios)
-- [ ] tests: canary, adjusted_prices, ticker_map, reuse_guard, price_status, checkpoints
+- [x] fetch with resume and manifest — 2026-11-27: per-ticker retry after batch failure, refuses <50% kept, Safari TLS session probe
+- [x] build: calendar, universe, ticker candidates, reuse guard, adjustment, quality flags, overrides, price status, split, `PITView` — 2026-11-27: status judged against dev end; holdout sha+rows only
+- [x] coverage report (dates ≤ 2018 only, two ratios) — 2026-11-27: html+csv+summary json with banner flag
+- [x] tests: canary, adjusted_prices, ticker_map, reuse_guard, price_status, checkpoints — 2026-11-27: plus quality flags, overrides, unconfirmed rename
 - [ ] real fetch and build; set `snapshot_id`
 
 → **STOP:** human confirms the ticker map and accepts the coverage.
