@@ -26,3 +26,23 @@ def test_fetch_fixture_writes_snapshot_and_manifest(tmp_path, monkeypatch):
     rm = json.loads((snap / "run_manifest.json").read_text(encoding="utf-8"))
     assert rm["command"].startswith("fetch")
     assert str(snap) in r.output
+
+
+def test_build_fixture_writes_panel_coverage_and_manifest(tmp_path, monkeypatch):
+    monkeypatch.setenv("FACTOR_LAB_FIXTURE_ROOT", str(tmp_path))
+    runner = CliRunner()
+    assert runner.invoke(app, ["fetch", "--fixture"]).exit_code == 0
+    r = runner.invoke(app, ["build", "--fixture"])
+    assert r.exit_code == 0, r.output
+    for rel in ("data/processed/panel_dev.parquet", "data/processed/universe.parquet",
+                "data/processed/run_manifest.json", "reports/coverage_report.html",
+                "holdout/panel_holdout.parquet", "data/ticker_map_candidates.csv"):
+        assert (tmp_path / rel).exists(), rel
+    assert "coverage_report.html" in r.output
+
+
+def test_build_real_refuses_without_snapshot_id(tmp_path, monkeypatch):
+    monkeypatch.setenv("FACTOR_LAB_REAL_ROOT", str(tmp_path))
+    r = CliRunner().invoke(app, ["build"])
+    assert r.exit_code != 0
+    assert "snapshot_id" in r.output
