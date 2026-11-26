@@ -1,0 +1,78 @@
+"""S&P 500 Factor Lab CLI (CLAUDE.md §16).
+
+Every command writes run_manifest.json, exits non-zero with a clear message when a guard fails,
+and prints where its outputs are.
+"""
+
+from __future__ import annotations
+
+import sys
+
+import typer
+
+app = typer.Typer(add_completion=False, no_args_is_help=True,
+                  help="S&P 500 Factor Lab: Momentum + Low Vol on point-in-time S&P 500 members.")
+
+
+def _fail(msg: str, code: int = 2) -> None:
+    typer.echo(f"ERROR: {msg}", err=True)
+    raise typer.Exit(code)
+
+
+@app.command()
+def fetch(fixture: bool = typer.Option(False, "--fixture", help="Write the offline synthetic snapshot.")):
+    """Download raw data (constituents, prices, ^GSPC, SPY, DTB3, French Mom) into a snapshot."""
+    _fail("fetch is not implemented yet")
+
+
+@app.command()
+def build(fixture: bool = typer.Option(False, "--fixture", help="Build from the synthetic snapshot.")):
+    """Build calendar, universe, panel, quality flags, price status, holdout split and coverage."""
+    _fail("build is not implemented yet")
+
+
+@app.command()
+def backtest(
+    period: str = typer.Option(..., "--period", help="train | validation"),
+    methods: str = typer.Option("all", "--methods", help="all, or a comma list of methods"),
+    config: str = typer.Option(None, "--config", help="config path (default experiment/fixture)"),
+    fixture: bool = typer.Option(False, "--fixture"),
+):
+    """Run S3-S11 for one period, write outputs, ledger rows, metrics.json."""
+    _fail("backtest is not implemented yet")
+
+
+@app.command()
+def gates(
+    run: str = typer.Option(None, "--run", help="run id"),
+    latest: bool = typer.Option(False, "--latest", help="use the latest run"),
+    fixture: bool = typer.Option(False, "--fixture"),
+):
+    """Evaluate gates G0-G4 from metrics.json (code decides)."""
+    _fail("gates is not implemented yet")
+
+
+@app.command()
+def handtrace(
+    date: str = typer.Option("2010-12-31", "--date"),
+    n: int = typer.Option(3, "--n"),
+    fixture: bool = typer.Option(False, "--fixture"),
+):
+    """Export a hand-trace pack for n stocks at one rebalance date."""
+    _fail("handtrace is not implemented yet")
+
+
+@app.command()
+def agent(fixture: bool = typer.Option(False, "--fixture")):
+    """Run the one-experiment agent demo on the validation period."""
+    _fail("agent is not implemented yet")
+
+
+@app.command()
+def holdout(plan: str = typer.Option(..., "--plan", help="holdout_plan.md")):
+    """Open the sealed holdout once (human only)."""
+    _fail("holdout is not implemented yet")
+
+
+if __name__ == "__main__":
+    sys.exit(app())
