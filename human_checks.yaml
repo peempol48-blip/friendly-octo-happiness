@@ -1,0 +1,5 @@
+prereg_approved: false       # M0: CONFIRM items in §2 checked against the Master Spec
+ticker_map_confirmed: false  # M1: data/ticker_map_candidates.csv reviewed
+coverage_accepted: false     # M1: coverage report read; limitations accepted
+hand_trace_verified: false   # M2: 3 stocks recomputed by hand (non-blocking)
+agent_real_allowed: false    # M4: allow a real LLM call (otherwise MockAgent)

@@ -1,0 +1,73 @@
+# PROGRESS — S&P 500 Factor Lab (v3)
+
+Copied from CLAUDE.md §17. Ticked tasks carry the date and a one-line note.
+Rulings and ambiguities live in QUESTIONS.md.
+
+### M0 · Scaffold and prereg
+
+- [x] uv project on Python 3.12, pinned deps, ruff, pytest, `.gitignore`, `.env.example`, `.claude/settings.json` — 2026-11-27: Python 3.12.12, numpy pinned <2.4 (pandas 2.3 warns on numpy 2.5)
+- [x] `config.py` (pydantic + hash), `experiment.yaml`, `fixture.yaml` — 2026-11-27: unknown keys rejected; sha256 of canonical JSON
+- [x] `manifest.py`, `ledger.py`, `checkpoints.py`, `human_checks.yaml`, `QUESTIONS.md` — 2026-11-27: append-only ledger with header guard; checks need 3 flags + tag
+- [ ] synthetic fixture
+- [ ] CLI stubs
+- [ ] `prereg.md` copied from §2, with every CONFIRM item listed at the top
+
+**DoD:** green tests; `--help` lists all commands.
+→ **STOP:** human checks the CONFIRM items against the Master Spec, sets `prereg_approved`, and runs `git tag prereg-v1`.
+
+### M1 · Data
+
+- [ ] fetch with resume and manifest
+- [ ] build: calendar, universe, ticker candidates, reuse guard, adjustment, quality flags, overrides, price status, split, `PITView`
+- [ ] coverage report (dates ≤ 2018 only, two ratios)
+- [ ] tests: canary, adjusted_prices, ticker_map, reuse_guard, price_status, checkpoints
+- [ ] real fetch and build; set `snapshot_id`
+
+→ **STOP:** human confirms the ticker map and accepts the coverage.
+
+### M2 · Engine, ledger, G0
+
+- [ ] ledger and manifest wired into the engine; G0 checks in `gates.py`
+- [ ] states (756-day stress), signals, sleeves, benchmarks, RS63, ActiveDD21
+- [ ] weights for all methods plus static_matched; execution with costs, cash, haircut and price status
+- [ ] tests: future_corruption, eligibility, missing_open, accounting, determinism, states
+- [ ] `handtrace` export (T = 2010-12-31; 3 ids: highest liquidity, median, one that later terminates), with spreadsheet instructions
+- [ ] real `backtest --period train` passes G0
+
+This phase does not block on the hand trace; the app shows its banner until the human verifies.
+
+### M3 · Evaluation and gates
+
+- [ ] §11 metrics + schema; G1, G3a, G3b
+- [ ] real backtests on train and validation; `gates --latest`
+- [ ] app sections 1–3 with the trace view; test app_numbers
+
+### M4 · Agent demo
+
+- [ ] registry, report, llm (mock + anthropic), runner, memo, check_memo, reviewer, G4
+- [ ] one demo experiment on validation (buffer 0.25 by default); app section 4 with the MOCK label when mock is used
+- [ ] tests: check_memo, runner_guard
+
+### M5 · Holdout command and finish
+
+- [ ] `holdout.py` and CLI with all guards, fixture-tested only; app section 5
+- [ ] `README.md`: how to run, what each gate means, banners, and limitations
+  - delisted prices missing from free data
+  - equal weight only
+  - flat cost model
+  - few stress episodes
+  - LLM prior knowledge
+  - static_matched is not investable
+- [ ] full test suite green; the app starts with no `.env`
+
+→ **STOP:** human writes `holdout_plan.md`, tags `holdout-ready`, and runs the holdout.
+
+### Extensions (only when the human asks)
+
+- **E1** Fama–MacBeth with controls (BETA252, REV21, LADV63) via `linearmodels` with a kernel covariance; spanning regression on FF5 + Mom; placebo signals.
+- **E2** Agent with 20 trials per session and PBO via CSCV (16 blocks).
+- **E3** Monthly forward paper test with decay alerts.
+- **E4** The other Master Spec rules as separate experiments: Market-only up_calm 0.65, absolute downside, expanding stress window. Change one at a time against the locked baseline.
+
+---
+
