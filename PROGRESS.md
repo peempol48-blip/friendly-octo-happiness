@@ -27,6 +27,8 @@ Rulings and ambiguities live in QUESTIONS.md.
 
 ### M2 · Engine, ledger, G0
 
+> 2026-11-27 in progress: `states.py`, `weights.py`, `execution.py` written test-first (15 tests). Still to do: sleeves/benchmarks/RS63/ActiveDD21, engine orchestration + outputs, G0 + ledger wiring, future_corruption/eligibility/determinism tests, handtrace, CLI backtest.
+
 - [ ] ledger and manifest wired into the engine; G0 checks in `gates.py`
 - [ ] states (756-day stress), signals, sleeves, benchmarks, RS63, ActiveDD21
 - [ ] weights for all methods plus static_matched; execution with costs, cash, haircut and price status
