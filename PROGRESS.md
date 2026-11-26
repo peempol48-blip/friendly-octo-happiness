@@ -8,9 +8,9 @@ Rulings and ambiguities live in QUESTIONS.md.
 - [x] uv project on Python 3.12, pinned deps, ruff, pytest, `.gitignore`, `.env.example`, `.claude/settings.json` — 2026-11-27: Python 3.12.12, numpy pinned <2.4 (pandas 2.3 warns on numpy 2.5)
 - [x] `config.py` (pydantic + hash), `experiment.yaml`, `fixture.yaml` — 2026-11-27: unknown keys rejected; sha256 of canonical JSON
 - [x] `manifest.py`, `ledger.py`, `checkpoints.py`, `human_checks.yaml`, `QUESTIONS.md` — 2026-11-27: append-only ledger with header guard; checks need 3 flags + tag
-- [ ] synthetic fixture
-- [ ] CLI stubs
-- [ ] `prereg.md` copied from §2, with every CONFIRM item listed at the top
+- [x] synthetic fixture — 2026-11-27: 80 tickers, all §15 special cases, same raw layout as real fetch
+- [x] CLI stubs — 2026-11-27: typer, 7 commands, `--help` lists all
+- [x] `prereg.md` copied from §2, with every CONFIRM item listed at the top — 2026-11-27: C1–C3 + interpretations I1–I3
 
 **DoD:** green tests; `--help` lists all commands.
 → **STOP:** human checks the CONFIRM items against the Master Spec, sets `prereg_approved`, and runs `git tag prereg-v1`.

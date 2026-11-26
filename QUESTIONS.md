@@ -12,6 +12,12 @@ log it here, and continue. Each entry: **Ruling** — why — cost if wrong.
 - **Q3. Primary-contrast direction (RQ2).** "Momentum Q5−Q1 in Down trend vs Up trend
   (Daniel–Moskowitz 2016)" is tested one-sided as **mean(Up) − mean(Down) > 0**, i.e. momentum is
   weaker after/during down markets, the Daniel–Moskowitz direction. Please confirm in `prereg.md`.
+- **Q4. Which periods a gate needs.** §12 does not say in which period G3a and G3b's DSR are
+  judged. Ruling (least flattering): G3a must pass in train **and** validation; G3b's DSR ≥ 0.95
+  must hold in both. prereg.md I2.
+- **Q5. Break-even cost hurdle.** §2.7 asks for "a break-even cost" without naming the hurdle.
+  Ruling: smallest cost at which the method's net Sharpe falls to the EW benchmark's *gross* Sharpe
+  (a higher hurdle than zero, so a lower break-even). prereg.md I3.
 
 ## Process rulings
 
