@@ -19,10 +19,53 @@ def _fail(msg: str, code: int = 2) -> None:
     raise typer.Exit(code)
 
 
+def _ctx(fixture: bool, config: str | None = None):
+    from src.config import ConfigError, load_config
+    from src.paths import get_paths
+
+    paths = get_paths(fixture)
+    try:
+        cfg = load_config(config or paths.config)
+    except ConfigError as e:
+        _fail(str(e))
+    return paths, cfg
+
+
+def _manifest(path, command, cfg, snapshot_id, started, outputs=None, determinism=None, extra=None):
+    from src.config import config_hash
+    from src.manifest import write_run_manifest
+    from src.paths import REPO
+
+    write_run_manifest(path, command=command, cfg_dump=cfg.model_dump(mode="json"), cfg_hash=config_hash(cfg),
+                       snapshot_id=snapshot_id, seed=cfg.seed, started_utc=started, outputs=outputs or {},
+                       determinism=determinism or {}, repo_root=REPO, extra=extra)
+
+
 @app.command()
 def fetch(fixture: bool = typer.Option(False, "--fixture", help="Write the offline synthetic snapshot.")):
     """Download raw data (constituents, prices, ^GSPC, SPY, DTB3, French Mom) into a snapshot."""
-    _fail("fetch is not implemented yet")
+    from src.manifest import utc_now
+
+    started = utc_now()
+    paths, cfg = _ctx(fixture)
+    if fixture:
+        from tests.fixtures.make_synthetic import make_synthetic
+
+        snap = make_synthetic(paths.root, seed=cfg.seed)
+        sid = "fixture"
+    else:
+        from src.data.fetch import FetchError, fetch_real
+
+        try:
+            sid = fetch_real(cfg, paths.data, log=typer.echo)
+        except FetchError as e:
+            _fail(str(e))
+        snap = paths.snapshot_dir(sid)
+    _manifest(snap / "run_manifest.json", "fetch" + (" --fixture" if fixture else ""), cfg, sid, started,
+              outputs={"manifest.json": snap / "manifest.json"})
+    typer.echo(f"snapshot written: {snap}")
+    if not fixture:
+        typer.echo(f"next: set data.snapshot_id: {sid} in {paths.config}, then run `build`")
 
 
 @app.command()
