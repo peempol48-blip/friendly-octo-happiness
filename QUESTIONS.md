@@ -87,3 +87,6 @@ log it here, and continue. Each entry: **Ruling** — why — cost if wrong.
   (`openai_model`, `openai_reviewer_model`) and set `provider: anthropic`. No §2 research value changed,
   but the config hash differs from the runs made under the tag. Re-tag (`git tag -f prereg-v1`) after
   committing if you accept the change; existing runs keep their own config hash in the ledger.
+- **R16. Which run pair the app and `gates --latest` use (2026-11-28).** The newest validation run that has
+  a valid train run with the same config hash. A newer validation run made under a changed config is skipped
+  until its train run exists (before, the app showed "no run pair" in that case).

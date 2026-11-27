@@ -82,7 +82,8 @@ return a proposal that passes `schemas/proposal.schema.json` (2 retries), and st
 more than `agent.max_usd_per_call`. The reviewer comes from the same provider, can only veto, and an
 unreadable or refused review counts as a veto.
 
-A Thai step-by-step guide is in [docs/USAGE_TH.md](docs/USAGE_TH.md).
+A Thai step-by-step guide is in [docs/USAGE_TH.md](docs/USAGE_TH.md); what every part and number means, and which
+parts use real or simulated data, is in [docs/EXPLAINER_TH.md](docs/EXPLAINER_TH.md) (also in the app's Overview and glossary tabs).
 
 ## What each gate means
 
