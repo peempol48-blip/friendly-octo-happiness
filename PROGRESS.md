@@ -51,7 +51,7 @@ This phase does not block on the hand trace; the app shows its banner until the 
 
 ### M5 · Holdout command and finish
 
-- [ ] `holdout.py` and CLI with all guards, fixture-tested only; app section 5
+- [x] `holdout.py` and CLI with all guards, fixture-tested only; app section 5 — 2026-11-27: lock written once guards pass; plan template docs/holdout_plan.example.md; never run on real data
 - [ ] `README.md`: how to run, what each gate means, banners, and limitations
   - delisted prices missing from free data
   - equal weight only

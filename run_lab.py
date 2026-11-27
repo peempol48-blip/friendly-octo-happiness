@@ -235,7 +235,19 @@ def agent(fixture: bool = typer.Option(False, "--fixture")):
 @app.command()
 def holdout(plan: str = typer.Option(..., "--plan", help="holdout_plan.md")):
     """Open the sealed holdout once (human only)."""
-    _fail("holdout is not implemented yet")
+    from src.holdout import HoldoutRefused, run_holdout_command
+    from src.manifest import utc_now
+    from src.paths import REPO
+
+    started = utc_now()
+    paths, cfg = _ctx(False)
+    try:
+        out = run_holdout_command(plan, repo=REPO, paths=paths, log=typer.echo)
+    except HoldoutRefused as e:
+        _fail(f"holdout refused: {e}")
+    _manifest(out / "run_manifest.json", f"holdout --plan {plan}", cfg, cfg.data.snapshot_id, started,
+              outputs={p.name: p for p in sorted(out.iterdir()) if p.is_file()})
+    typer.echo(f"holdout report: {out}  (summary.md, metrics_*.json, quarterly_returns.csv); lock: {paths.holdout_lock}")
 
 
 if __name__ == "__main__":

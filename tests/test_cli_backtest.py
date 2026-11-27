@@ -67,3 +67,14 @@ def test_agent_cli_fixture_mock_and_gates_g4(tmp_path, monkeypatch):
     assert again.exit_code != 0 and "rejected" in again.output
     g = r.invoke(app, ["gates", "--latest", "--fixture"])
     assert g.exit_code == 0 and "G4 agent variant" in g.output
+
+
+def test_holdout_cli_refuses_without_tag(tmp_path, monkeypatch):
+    monkeypatch.setenv("FACTOR_LAB_REAL_ROOT", str(tmp_path))
+    plan = tmp_path / "plan.md"
+    plan.write_text("---\nsnapshot_id: x\nholdout_end: 2026-01-30\nconfigs: [{path: config/experiment.yaml, "
+                    "sha256: abc}]\nexpected_direction: up\nsuccess_criterion: G1\napproved_by_human: true\n---\n",
+                    encoding="utf-8")
+    out = CliRunner().invoke(app, ["holdout", "--plan", str(plan)])
+    assert out.exit_code != 0 and "holdout-ready" in out.output
+    assert not (tmp_path / "holdout" / ".lock").exists()
