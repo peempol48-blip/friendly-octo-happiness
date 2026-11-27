@@ -1,0 +1,196 @@
+{
+  "command": "handtrace --date 2010-12-31 --n 3",
+  "config": {
+    "active_downside": {
+      "history_min_days": 252,
+      "window": 21
+    },
+    "agent": {
+      "allowed_period": "validation",
+      "budget_per_session": 1,
+      "demo_default": {
+        "params": {
+          "buffer": 0.25
+        },
+        "type": "hold_buffer"
+      },
+      "max_usd_per_call": 1.0,
+      "model": "claude-sonnet-5-5",
+      "provider": "mock",
+      "registry": {
+        "hold_buffer": [
+          0.25,
+          0.3,
+          0.4
+        ]
+      },
+      "reviewer_model": "claude-haiku-5-5"
+    },
+    "costs_bps": {
+      "base": 7.0,
+      "break_even": {
+        "hi": 500.0,
+        "lo": 0.0,
+        "tol": 0.5
+      },
+      "sensitivity": [
+        10.0,
+        20.0
+      ]
+    },
+    "data": {
+      "constituents_repo": "fja05680/sp500",
+      "coverage_warn": 0.9,
+      "delist_haircut": {
+        "base": 0.0,
+        "stress": -0.3
+      },
+      "end_of_data_pending_days": 10,
+      "index_start": "1990-01-01",
+      "price_start": "1999-01-01",
+      "snapshot_id": "20261127-e9c8ef10",
+      "ticker_reuse_gap_days": 30,
+      "yfinance": {
+        "auto_adjust": false,
+        "batch_size": 50,
+        "max_retries": 5,
+        "repair": false,
+        "sleep_s": 2.0
+      }
+    },
+    "evaluation": {
+      "bootstrap": {
+        "block_months": 6,
+        "n": 10000
+      },
+      "nw_lag": 3,
+      "subperiods": {
+        "train": [
+          [
+            "2001-01-01",
+            "2005-12-31"
+          ],
+          [
+            "2006-01-01",
+            "2010-12-31"
+          ]
+        ],
+        "validation": [
+          [
+            "2011-01-01",
+            "2014-12-31"
+          ],
+          [
+            "2015-01-01",
+            "2018-12-31"
+          ]
+        ]
+      }
+    },
+    "execution": {
+      "cash_rate": "DTB3",
+      "rebalance": "month_end"
+    },
+    "factor_strength": {
+      "active_window": 63
+    },
+    "factors": {
+      "low_vol": {
+        "min_obs": 55,
+        "window": 63
+      },
+      "momentum": {
+        "lookback": 252,
+        "min_obs": 220,
+        "skip": 21
+      }
+    },
+    "gates": {
+      "accounting_tol": 1e-08,
+      "dsr_min": 0.95,
+      "p_state": 0.05,
+      "p_timing": 0.1,
+      "state_min_episodes": 3,
+      "state_min_months": 24,
+      "t_known": 2.0,
+      "t_new": 3.0,
+      "weight_sum_tol": 1e-09
+    },
+    "market_state": {
+      "stress_lookback": 756,
+      "stress_pct": 80.0,
+      "trend_sma": 200,
+      "vol_window": 21
+    },
+    "periods": {
+      "holdout": [
+        "2019-01-01",
+        "snapshot_end"
+      ],
+      "train": [
+        "2001-01-01",
+        "2010-12-31"
+      ],
+      "validation": [
+        "2011-01-01",
+        "2018-12-31"
+      ],
+      "warmup": [
+        "1999-01-01",
+        "2000-12-31"
+      ]
+    },
+    "seed": 20261127,
+    "universe": {
+      "min_eligible": 100,
+      "start": "2001-01-01"
+    },
+    "version": 3,
+    "weights_mom": {
+      "both": "mean",
+      "factor_only": {
+        "lv_stronger": 0.35,
+        "mom_stronger": 0.65,
+        "neutral": 0.5
+      },
+      "market_only": {
+        "down_calm": 0.4,
+        "down_stress": 0.25,
+        "up_calm": 0.5,
+        "up_stress": 0.5
+      },
+      "static": 0.5,
+      "static_matched": true
+    }
+  },
+  "config_hash": "38ee79973c624450a63912d115d8bf03f3d44111b2db25b5eea695abfcecd1ee",
+  "determinism": {},
+  "finished_utc": "2026-11-27T13:52:58Z",
+  "git_commit": "dd7f276100ce4d681d69685ae4bb763e9b027fba",
+  "git_dirty": true,
+  "outputs": {
+    "AAPL_prices.csv": "a8b89990b5ac1d8681b529e5abc9dbf15b74dda36efbb886d81005091947c0a7",
+    "A_prices.csv": "504f8c30b8d9924df3e90a457acb692fec5cccf8690607e640070a38fba059a1",
+    "GR_prices.csv": "c827a3a134e0bbea1ecbd2a16510bc0331df3898903895bfd95d7630582e0026",
+    "summary.csv": "a18cc9eebbd60a488a98501d73afaae9c95e68fd573b245894f37908206c8046"
+  },
+  "package_versions": {
+    "anthropic": "2.14.0",
+    "jsonschema": "4.26.0",
+    "numpy": "2.3.5",
+    "pandas": "2.3.3",
+    "plotly": "7.2.0",
+    "pyarrow": "26.0.1",
+    "pydantic": "2.14.4",
+    "pyyaml": "6.0.4",
+    "requests": "2.34.2",
+    "scipy": "1.18.1",
+    "statsmodels": "0.15.0",
+    "streamlit": "1.67.0",
+    "typer": "0.29.3",
+    "yfinance": "1.8.0"
+  },
+  "seed": 20261127,
+  "snapshot_id": "20261127-e9c8ef10",
+  "started_utc": "2026-11-27T13:52:56Z"
+}

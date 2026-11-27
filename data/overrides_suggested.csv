@@ -1,0 +1,12 @@
+id,date,field,value,reason
+BBT,all,exclude,true,"median daily dollar volume 992,508 while a member: likely a different security under this ticker (check before excluding)"
+CCU,all,exclude,true,"median daily dollar volume 531,006 while a member: likely a different security under this ticker (check before excluding)"
+CPWR,all,exclude,true,median daily dollar volume 0 while a member: likely a different security under this ticker (check before excluding)
+EP,all,exclude,true,median daily dollar volume 424 while a member: likely a different security under this ticker (check before excluding)
+GENZ,all,exclude,true,"median daily dollar volume 219,580 while a member: likely a different security under this ticker (check before excluding)"
+GR,all,exclude,true,"median daily dollar volume 1,886 while a member: likely a different security under this ticker (check before excluding)"
+KG,all,exclude,true,"median daily dollar volume 1,201,530 while a member: likely a different security under this ticker (check before excluding)"
+SII,all,exclude,true,median daily dollar volume 0 while a member: likely a different security under this ticker (check before excluding)
+TKR,all,exclude,true,"median daily dollar volume 1,908,576 while a member: likely a different security under this ticker (check before excluding)"
+WEN,all,exclude,true,"median daily dollar volume 970,059 while a member: likely a different security under this ticker (check before excluding)"
+WOR,all,exclude,true,"median daily dollar volume 4,673,404 while a member: likely a different security under this ticker (check before excluding)"
