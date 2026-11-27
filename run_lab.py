@@ -186,7 +186,19 @@ def handtrace(
     fixture: bool = typer.Option(False, "--fixture"),
 ):
     """Export a hand-trace pack for n stocks at one rebalance date."""
-    _fail("handtrace is not implemented yet")
+    from src.handtrace import HandTraceError, export_handtrace
+    from src.manifest import utc_now
+
+    started = utc_now()
+    paths, cfg = _ctx(fixture)
+    try:
+        out = export_handtrace(cfg, paths, date, n, log=typer.echo)
+    except HandTraceError as e:
+        _fail(str(e))
+    _manifest(out / "run_manifest.json", f"handtrace --date {date} --n {n}" + (" --fixture" if fixture else ""),
+              cfg, cfg.data.snapshot_id, started,
+              outputs={p.name: p for p in sorted(out.glob("*.csv"))})
+    typer.echo(f"hand trace written: {out}  (summary.csv, <id>_prices.csv, INSTRUCTIONS.md)")
 
 
 @app.command()

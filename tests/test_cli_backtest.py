@@ -43,3 +43,14 @@ def test_real_backtest_refuses_until_checkpoints(tmp_path, monkeypatch):
         assert out.exit_code != 0, args
         assert "refused" in out.output
     assert not (tmp_path / "runs" / "ledger.csv").exists()
+
+
+def test_handtrace_cli_fixture(tmp_path, monkeypatch):
+    r = _fixture_root(tmp_path, monkeypatch)
+    out = r.invoke(app, ["handtrace", "--date", "2017-06-30", "--n", "3", "--fixture"])
+    assert out.exit_code == 0, out.output
+    d = tmp_path / "reports" / "hand_trace" / "2017-06-30"
+    m = json.loads((d / "run_manifest.json").read_text(encoding="utf-8"))
+    assert m["command"].startswith("handtrace") and "summary.csv" in m["outputs"]
+    bad = r.invoke(app, ["handtrace", "--fixture"])  # default 2010-12-31 is outside the fixture
+    assert bad.exit_code != 0 and "no universe month-end" in bad.output

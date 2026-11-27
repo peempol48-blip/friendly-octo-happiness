@@ -32,7 +32,7 @@ Rulings and ambiguities live in QUESTIONS.md.
 - [x] states (756-day stress), signals, sleeves, benchmarks, RS63, ActiveDD21 — 2026-11-27: 15-month sleeve buffer before the first decision
 - [x] weights for all methods plus static_matched; execution with costs, cash, haircut and price status — 2026-11-27: costs 0/7/10/20 × haircut base/stress per method
 - [x] tests: future_corruption, eligibility, missing_open, accounting, determinism, states — 2026-11-27
-- [ ] `handtrace` export (T = 2010-12-31; 3 ids: highest liquidity, median, one that later terminates), with spreadsheet instructions
+- [x] `handtrace` export (T = 2010-12-31; 3 ids: highest liquidity, median, one that later terminates), with spreadsheet instructions — 2026-11-27: real export AAPL / A / GR at 2010-12-31 in reports/hand_trace/
 - [ ] real `backtest --period train` passes G0
 
 This phase does not block on the hand trace; the app shows its banner until the human verifies.
