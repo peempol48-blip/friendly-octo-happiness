@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "S&P 500 Factor Lab run metrics",
+  "type": "object",
+  "definitions": {
+    "num": {"type": ["number", "null"]},
+    "perf": {
+      "type": "object",
+      "required": ["cagr", "vol", "sharpe_m", "sharpe_ann", "max_dd", "mean_excess_m"],
+      "properties": {
+        "cagr": {"$ref": "#/definitions/num"}, "vol": {"$ref": "#/definitions/num"},
+        "sharpe_m": {"$ref": "#/definitions/num"}, "sharpe_ann": {"$ref": "#/definitions/num"},
+        "max_dd": {"$ref": "#/definitions/num"}, "mean_excess_m": {"$ref": "#/definitions/num"}
+      }
+    },
+    "test": {
+      "type": "object",
+      "required": ["diff", "p_one_sided", "ci90", "n_boot"],
+      "properties": {"diff": {"$ref": "#/definitions/num"}, "p_one_sided": {"$ref": "#/definitions/num"},
+                     "ci90": {"type": "array", "items": {"$ref": "#/definitions/num"}, "minItems": 2, "maxItems": 2},
+                     "n_boot": {"type": "integer"}}
+    },
+    "dsr": {
+      "type": "object",
+      "required": ["sr", "sr_star", "dsr", "n_trials", "t"],
+      "properties": {"sr": {"$ref": "#/definitions/num"}, "sr_star": {"$ref": "#/definitions/num"},
+                     "dsr": {"$ref": "#/definitions/num"}, "n_trials": {"type": "integer"}, "t": {"type": "integer"}}
+    },
+    "factor": {
+      "type": "object",
+      "required": ["ic", "quintiles", "q5_q1", "q5_minus_ew", "skipped_months"],
+      "properties": {
+        "ic": {"type": "object", "required": ["mean", "nw_t", "icir", "n"]},
+        "quintiles": {"type": "object", "required": ["Q1", "Q2", "Q3", "Q4", "Q5"]},
+        "q5_q1": {"type": "object", "required": ["mean", "nw_t", "n"]},
+        "q5_minus_ew": {"type": "object", "required": ["mean", "nw_t"]},
+        "skipped_months": {"type": "integer"}
+      }
+    },
+    "method": {
+      "type": "object",
+      "required": ["investable", "label", "avg_w_mom", "net", "gross", "turnover_per_rebalance",
+                   "turnover_annual", "cost_drag_annual", "costs", "stress_haircut", "break_even_bps",
+                   "break_even_censored", "quarterly", "pending_held_end", "dsr"],
+      "properties": {
+        "investable": {"type": "boolean"}, "label": {"type": "string"},
+        "net": {"$ref": "#/definitions/perf"}, "gross": {"$ref": "#/definitions/perf"},
+        "costs": {"type": "object", "additionalProperties": {"type": "object", "required": ["net_sharpe_m", "cagr"]}},
+        "quarterly": {"type": "object", "additionalProperties": {"$ref": "#/definitions/num"}},
+        "dsr": {"$ref": "#/definitions/dsr"}
+      }
+    }
+  },
+  "required": ["run_id", "period", "fixture", "period_start", "period_end", "n_months", "actor", "experiment",
+               "parent_run_id", "config_hash", "snapshot_id", "coverage_banner", "factors", "state_table",
+               "primary_contrast", "methods", "benchmarks", "both_worse_than_factor_only_quarters",
+               "timing_value", "diagnostics", "g0", "dsr_inputs"],
+  "properties": {
+    "run_id": {"type": "string"},
+    "period": {"enum": ["train", "validation", "holdout"]},
+    "fixture": {"type": "boolean"},
+    "n_months": {"type": "integer", "minimum": 1},
+    "actor": {"enum": ["human", "agent", "system"]},
+    "experiment": {"type": "object", "required": ["type", "params"]},
+    "parent_run_id": {"type": ["string", "null"]},
+    "coverage_banner": {"type": "boolean"},
+    "factors": {"type": "object", "required": ["mom", "lv"],
+                "properties": {"mom": {"$ref": "#/definitions/factor"}, "lv": {"$ref": "#/definitions/factor"}}},
+    "state_table": {"type": "array", "items": {"type": "object",
+                    "required": ["factor", "state", "mean", "t", "months", "episodes", "insufficient"]}},
+    "primary_contrast": {"type": "object",
+                         "required": ["diff", "p_one_sided", "up_months", "down_months", "up_episodes",
+                                      "down_episodes", "insufficient"]},
+    "methods": {"type": "object", "minProperties": 1, "additionalProperties": {"$ref": "#/definitions/method"}},
+    "benchmarks": {"type": "object", "required": ["ew", "spy"]},
+    "both_worse_than_factor_only_quarters": {"type": "array"},
+    "timing_value": {"type": "object", "additionalProperties": {"type": "object",
+                     "additionalProperties": {"$ref": "#/definitions/test"}}},
+    "diagnostics": {"type": "object", "required": ["subperiods", "french_mom_corr", "french_n"]},
+    "g0": {"type": "object", "required": ["pass", "checks", "notes"],
+           "properties": {"pass": {"type": "boolean"},
+                          "checks": {"type": "object", "required": ["accounting", "determinism", "targets",
+                                                                     "holdout_untouched"]}}},
+    "dsr_inputs": {"type": "object", "required": ["n_trials", "var_sharpe"]},
+    "vs_parent": {"type": "object"}
+  }
+}

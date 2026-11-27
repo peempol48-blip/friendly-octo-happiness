@@ -21,18 +21,17 @@ Rulings and ambiguities live in QUESTIONS.md.
 - [x] build: calendar, universe, ticker candidates, reuse guard, adjustment, quality flags, overrides, price status, split, `PITView` — 2026-11-27: status judged against dev end; holdout sha+rows only
 - [x] coverage report (dates ≤ 2018 only, two ratios) — 2026-11-27: html+csv+summary json with banner flag
 - [x] tests: canary, adjusted_prices, ticker_map, reuse_guard, price_status, checkpoints — 2026-11-27: plus quality flags, overrides, unconfirmed rename
-- [ ] real fetch and build; set `snapshot_id`
+- [x] real fetch and build; set `snapshot_id` — 2026-11-27: snapshot 20261127-e9c8ef10 (data_end 2026-11-25), 710/1047 tickers priced; priced share 49% (2001) to 81% (2018), banner on
 
 → **STOP:** human confirms the ticker map and accepts the coverage.
 
 ### M2 · Engine, ledger, G0
 
-> 2026-11-27 in progress: `states.py`, `weights.py`, `execution.py` written test-first (15 tests). Still to do: sleeves/benchmarks/RS63/ActiveDD21, engine orchestration + outputs, G0 + ledger wiring, future_corruption/eligibility/determinism tests, handtrace, CLI backtest.
 
-- [ ] ledger and manifest wired into the engine; G0 checks in `gates.py`
-- [ ] states (756-day stress), signals, sleeves, benchmarks, RS63, ActiveDD21
-- [ ] weights for all methods plus static_matched; execution with costs, cash, haircut and price status
-- [ ] tests: future_corruption, eligibility, missing_open, accounting, determinism, states
+- [x] ledger and manifest wired into the engine; G0 checks in `gates.py` — 2026-11-27: G0 computed in engine (accounting, 24-rebalance determinism re-run, targets, holdout hash); failed runs ledgered invalid
+- [x] states (756-day stress), signals, sleeves, benchmarks, RS63, ActiveDD21 — 2026-11-27: 15-month sleeve buffer before the first decision
+- [x] weights for all methods plus static_matched; execution with costs, cash, haircut and price status — 2026-11-27: costs 0/7/10/20 × haircut base/stress per method
+- [x] tests: future_corruption, eligibility, missing_open, accounting, determinism, states — 2026-11-27
 - [ ] `handtrace` export (T = 2010-12-31; 3 ids: highest liquidity, median, one that later terminates), with spreadsheet instructions
 - [ ] real `backtest --period train` passes G0
 
@@ -40,7 +39,7 @@ This phase does not block on the hand trace; the app shows its banner until the 
 
 ### M3 · Evaluation and gates
 
-- [ ] §11 metrics + schema; G1, G3a, G3b
+- [x] §11 metrics + schema; G1, G3a, G3b — 2026-11-27: metrics.json validated by schema; gates fail closed on missing values
 - [ ] real backtests on train and validation; `gates --latest`
 - [ ] app sections 1–3 with the trace view; test app_numbers
 

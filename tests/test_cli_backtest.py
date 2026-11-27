@@ -1,0 +1,45 @@
+import json
+
+from typer.testing import CliRunner
+
+from run_lab import app
+
+
+def _fixture_root(tmp_path, monkeypatch):
+    monkeypatch.setenv("FACTOR_LAB_FIXTURE_ROOT", str(tmp_path))
+    r = CliRunner()
+    assert r.invoke(app, ["fetch", "--fixture"]).exit_code == 0
+    assert r.invoke(app, ["build", "--fixture"]).exit_code == 0
+    return r
+
+
+def test_backtest_and_gates_fixture_flow(tmp_path, monkeypatch):
+    r = _fixture_root(tmp_path, monkeypatch)
+    g = r.invoke(app, ["gates", "--latest", "--fixture"])
+    assert g.exit_code != 0 and "no valid" in g.output.lower()
+    for period in ("train", "validation"):
+        b = r.invoke(app, ["backtest", "--period", period, "--fixture"])
+        assert b.exit_code == 0, b.output
+        assert "metrics.json" in b.output
+    g = r.invoke(app, ["gates", "--latest", "--fixture"])
+    assert g.exit_code == 0, g.output
+    assert "G1 Momentum" in g.output and "G3a" in g.output
+    runs = sorted((tmp_path / "runs").glob("*_validation"))
+    rep = json.loads((runs[-1] / "gates.json").read_text(encoding="utf-8"))
+    assert set(rep) >= {"G0", "G1", "G3a", "G3b"}
+
+
+def test_backtest_rejects_bad_period(tmp_path, monkeypatch):
+    r = _fixture_root(tmp_path, monkeypatch)
+    b = r.invoke(app, ["backtest", "--period", "holdout", "--fixture"])
+    assert b.exit_code != 0
+
+
+def test_real_backtest_refuses_until_checkpoints(tmp_path, monkeypatch):
+    monkeypatch.setenv("FACTOR_LAB_REAL_ROOT", str(tmp_path))
+    r = CliRunner()
+    for args in (["backtest", "--period", "train"], ["gates", "--latest"], ["agent"]):
+        out = r.invoke(app, args)
+        assert out.exit_code != 0, args
+        assert "refused" in out.output
+    assert not (tmp_path / "runs" / "ledger.csv").exists()

@@ -6,6 +6,7 @@ and prints where its outputs are.
 
 from __future__ import annotations
 
+import json
 import sys
 
 import typer
@@ -101,6 +102,19 @@ def build(fixture: bool = typer.Option(False, "--fixture", help="Build from the 
     typer.echo(f"quality flags: {paths.data / 'data_quality.csv'}")
 
 
+def _guard_real(fixture: bool) -> None:
+    """Real-data backtest/gates/agent refuse until the human checkpoints hold (CLAUDE.md §4)."""
+    if fixture:
+        return
+    from src.checkpoints import CheckpointError, require_real_data_ready
+    from src.paths import REPO
+
+    try:
+        require_real_data_ready(REPO)
+    except CheckpointError as e:
+        _fail(str(e) + "\n(use --fixture for the offline synthetic market)")
+
+
 @app.command()
 def backtest(
     period: str = typer.Option(..., "--period", help="train | validation"),
@@ -109,7 +123,23 @@ def backtest(
     fixture: bool = typer.Option(False, "--fixture"),
 ):
     """Run S3-S11 for one period, write outputs, ledger rows, metrics.json."""
-    _fail("backtest is not implemented yet")
+    if period not in ("train", "validation"):
+        _fail("--period must be train or validation (the holdout has its own human-only command)")
+    _guard_real(fixture)
+    from src.engine import EngineError, run_backtest
+    from src.execution import AccountingError
+
+    paths, cfg = _ctx(fixture, config)
+    try:
+        res = run_backtest(cfg, paths, period, methods=methods, log=typer.echo)
+    except (EngineError, AccountingError) as e:
+        _fail(f"backtest failed (ledgered as invalid): {e}")
+    g0 = res.metrics["g0"]
+    typer.echo(f"run {res.run_id}: G0 {'PASS' if g0['pass'] else 'FAIL'}")
+    typer.echo(f"outputs: {res.run_dir}  (metrics.json, run_manifest.json, *.parquet)")
+    typer.echo(f"ledger: {paths.ledger}")
+    if not g0["pass"]:
+        _fail("G0 failed: the run is invalid (still counted as a trial). " + "; ".join(g0["notes"]), code=3)
 
 
 @app.command()
@@ -119,7 +149,34 @@ def gates(
     fixture: bool = typer.Option(False, "--fixture"),
 ):
     """Evaluate gates G0-G4 from metrics.json (code decides)."""
-    _fail("gates is not implemented yet")
+    if not run and not latest:
+        _fail("pass --run ID or --latest")
+    _guard_real(fixture)
+    from src.gates import evaluate_gates, explain, g4_gate
+    from src.manifest import utc_now, write_json
+    from src.runs import RunLookupError, latest_pair, list_runs, load_metrics
+
+    started = utc_now()
+    paths, cfg = _ctx(fixture)
+    try:
+        tr, va = latest_pair(paths, run)
+    except RunLookupError as e:
+        _fail(str(e))
+    mt, mv = load_metrics(tr["dir"]), load_metrics(va["dir"])
+    report = evaluate_gates(cfg, mt, mv)
+    agents = [r for r in list_runs(paths) if r["experiment"] != "baseline" and r["parent_run_id"] == va["run_id"]]
+    if agents:
+        vm = load_metrics(agents[-1]["dir"])
+        review_p = agents[-1]["dir"] / "review.json"
+        review = json.loads(review_p.read_text(encoding="utf-8")) if review_p.exists() else None
+        report["G4"] = g4_gate(cfg, vm, review)
+        report["G4"]["run_id"] = vm["run_id"]
+    report["created_utc"] = started
+    out = va["dir"] / "gates.json"
+    write_json(out, report)
+    for line in explain(report):
+        typer.echo(line)
+    typer.echo(f"gates written: {out}")
 
 
 @app.command()
@@ -135,6 +192,7 @@ def handtrace(
 @app.command()
 def agent(fixture: bool = typer.Option(False, "--fixture")):
     """Run the one-experiment agent demo on the validation period."""
+    _guard_real(fixture)
     _fail("agent is not implemented yet")
 
 
