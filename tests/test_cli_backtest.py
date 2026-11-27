@@ -54,3 +54,16 @@ def test_handtrace_cli_fixture(tmp_path, monkeypatch):
     assert m["command"].startswith("handtrace") and "summary.csv" in m["outputs"]
     bad = r.invoke(app, ["handtrace", "--fixture"])  # default 2010-12-31 is outside the fixture
     assert bad.exit_code != 0 and "no universe month-end" in bad.output
+
+
+def test_agent_cli_fixture_mock_and_gates_g4(tmp_path, monkeypatch):
+    r = _fixture_root(tmp_path, monkeypatch)
+    for period in ("train", "validation"):
+        assert r.invoke(app, ["backtest", "--period", period, "--fixture"]).exit_code == 0
+    a = r.invoke(app, ["agent", "--fixture"])
+    assert a.exit_code == 0, a.output
+    assert "MOCK AGENT" in a.output and "G4:" in a.output
+    again = r.invoke(app, ["agent", "--fixture"])
+    assert again.exit_code != 0 and "rejected" in again.output
+    g = r.invoke(app, ["gates", "--latest", "--fixture"])
+    assert g.exit_code == 0 and "G4 agent variant" in g.output

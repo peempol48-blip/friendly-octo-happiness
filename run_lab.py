@@ -166,11 +166,14 @@ def gates(
     report = evaluate_gates(cfg, mt, mv)
     agents = [r for r in list_runs(paths) if r["experiment"] != "baseline" and r["parent_run_id"] == va["run_id"]]
     if agents:
-        vm = load_metrics(agents[-1]["dir"])
-        review_p = agents[-1]["dir"] / "review.json"
-        review = json.loads(review_p.read_text(encoding="utf-8")) if review_p.exists() else None
-        report["G4"] = g4_gate(cfg, vm, review)
-        report["G4"]["run_id"] = vm["run_id"]
+        adir = agents[-1]["dir"]
+        if (adir / "g4.json").exists():
+            report["G4"] = json.loads((adir / "g4.json").read_text(encoding="utf-8"))
+        else:
+            review_p = adir / "review.json"
+            review = json.loads(review_p.read_text(encoding="utf-8")) if review_p.exists() else None
+            report["G4"] = g4_gate(cfg, load_metrics(adir), review)
+        report["G4"]["run_id"] = agents[-1]["run_id"]
     report["created_utc"] = started
     out = va["dir"] / "gates.json"
     write_json(out, report)
@@ -205,7 +208,28 @@ def handtrace(
 def agent(fixture: bool = typer.Option(False, "--fixture")):
     """Run the one-experiment agent demo on the validation period."""
     _guard_real(fixture)
-    _fail("agent is not implemented yet")
+    from src.agent.runner import ProposalRejected, run_agent_demo
+    from src.checkpoints import load_checks
+    from src.engine import EngineError
+    from src.manifest import utc_now
+
+    started = utc_now()
+    paths, cfg = _ctx(fixture)
+    checks = load_checks(paths.human_checks)
+    try:
+        res = run_agent_demo(cfg, paths, checks, log=typer.echo)
+    except (ProposalRejected, EngineError) as e:
+        _fail(f"proposal rejected (ledgered): {e}")
+    if res.mock:
+        typer.echo("MOCK AGENT: the proposal came from config demo_default, not from an LLM")
+    typer.echo(f"experiment: {res.proposal['experiment']}  parent: {res.proposal['parent_run_id']}")
+    typer.echo(f"variant run: {res.run_id}  memo check: {'ok' if res.memo_ok else 'REJECTED'}  "
+               f"reviewer veto: {res.review['veto']} ({res.review.get('reason')})")
+    typer.echo("G4: " + ("PASS" if res.g4["pass"] else "FAIL - not met: " + "; ".join(res.g4["reasons"])))
+    typer.echo(f"outputs: {res.run_dir}  (memo.md, proposal.json, review.json, g4.json, metrics.json)")
+    _manifest(res.run_dir / "agent_manifest.json", "agent" + (" --fixture" if fixture else ""), cfg,
+              cfg.data.snapshot_id, started, outputs={n: res.run_dir / n for n in
+                                                      ("memo.md", "proposal.json", "review.json", "g4.json")})
 
 
 @app.command()

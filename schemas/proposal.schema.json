@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Agent experiment proposal (one parent, one changed rule)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["parent_run_id", "question", "hypothesis", "experiment", "period", "success_criterion"],
+  "properties": {
+    "parent_run_id": {"type": "string", "minLength": 1},
+    "question": {"type": "string", "minLength": 10, "maxLength": 400},
+    "hypothesis": {"type": "string", "minLength": 10, "maxLength": 600},
+    "experiment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "params"],
+      "properties": {
+        "type": {"type": "string"},
+        "params": {"type": "object", "additionalProperties": false, "required": ["buffer"],
+                   "properties": {"buffer": {"type": "number"}}}
+      }
+    },
+    "period": {"type": "string", "enum": ["validation"]},
+    "success_criterion": {"type": "string", "enum": ["G4"]}
+  }
+}

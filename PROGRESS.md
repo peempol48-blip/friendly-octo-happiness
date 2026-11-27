@@ -45,9 +45,9 @@ This phase does not block on the hand trace; the app shows its banner until the 
 
 ### M4 · Agent demo
 
-- [ ] registry, report, llm (mock + anthropic), runner, memo, check_memo, reviewer, G4
+- [x] registry, report, llm (mock + anthropic), runner, memo, check_memo, reviewer, G4 — 2026-11-27: structured-output JSON + 2 retries; budget = experiments per parent; rejected proposals ledgered
 - [ ] one demo experiment on validation (buffer 0.25 by default); app section 4 with the MOCK label when mock is used
-- [ ] tests: check_memo, runner_guard
+- [x] tests: check_memo, runner_guard — 2026-11-27: plus report hygiene (no dates/tickers), mock/real switch, reviewer
 
 ### M5 · Holdout command and finish
 
