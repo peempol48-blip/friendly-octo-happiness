@@ -29,3 +29,34 @@ def fx_built(fx_raw, fx_cfg):
     build(fx_cfg, fx_raw, snapshot_id="fixture")
     build_coverage(fx_cfg, fx_raw)
     return fx_raw
+
+
+@pytest.fixture(autouse=True)
+def _isolate_human_state(tmp_path_factory, monkeypatch):
+    """Tests never read the human's real human_checks.yaml and never see real API keys, so results do not
+    depend on (and can never spend money because of) the human's checkpoint state or .env."""
+    from src.checkpoints import create_human_checks
+
+    d = tmp_path_factory.mktemp("checks")
+    create_human_checks(d / "human_checks.yaml")
+    monkeypatch.setattr(Paths, "human_checks", property(lambda self: d / "human_checks.yaml"))
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+
+
+@pytest.fixture
+def clean_repo(tmp_path_factory, monkeypatch):
+    """A git repo with default (all false) human checks and no tags, used as REPO by the CLI guards."""
+    import subprocess
+
+    from src.checkpoints import create_human_checks
+
+    repo = tmp_path_factory.mktemp("repo")
+    for args in (["init", "-q", "-b", "main"], ["config", "user.email", "t@example.com"],
+                 ["config", "user.name", "t"]):
+        subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+    create_human_checks(repo / "human_checks.yaml")
+    subprocess.run(["git", "add", "."], cwd=repo, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=repo, check=True, capture_output=True)
+    monkeypatch.setattr("src.paths.REPO", repo)
+    return repo
