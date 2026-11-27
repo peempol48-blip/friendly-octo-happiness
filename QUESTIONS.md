@@ -18,6 +18,12 @@ log it here, and continue. Each entry: **Ruling** — why — cost if wrong.
 - **Q5. Break-even cost hurdle.** §2.7 asks for "a break-even cost" without naming the hurdle.
   Ruling: smallest cost at which the method's net Sharpe falls to the EW benchmark's *gross* Sharpe
   (a higher hurdle than zero, so a lower break-even). prereg.md I3.
+- **Q6. Suspect series (please review).** The real build flags 11 members whose Yahoo series has a median
+  daily dollar volume under $5M while in the index (BBT, CCU, CPWR, EP, GENZ, GR, KG, SII, TKR, WEN, WOR).
+  Several are clearly other securities under a reused ticker (GR trades ~$5 on ~5,000 shares a day;
+  Goodrich traded ~$80 and was acquired in 2012). They are flagged, not excluded (§9.3 rule 5: never
+  silently fixed). Copy the rows you confirm from `data/overrides_suggested.csv` to `data/overrides.csv`
+  and re-run `build`. The $5M threshold is a data-hygiene constant in `build_panel.py`, not a §2 rule.
 
 ## Process rulings
 

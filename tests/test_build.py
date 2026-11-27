@@ -151,3 +151,36 @@ def test_unconfirmed_rename_counts_as_missing(tmp_path, fx_cfg):
     assert at.loc[SPECIAL["renamed_old"], "missing_reason"] == "no_yahoo_data"
     assert not bool(at.loc[SPECIAL["renamed_old"], "priced"])
     assert SPECIAL["renamed_new"] not in at.index
+
+
+def test_other_security_series_is_flagged_and_suggested(fx_built):
+    q = pd.read_csv(fx_built.data / "data_quality.csv")
+    flagged = set(q.loc[q["flag"] == "low_dollar_volume", "id"])
+    assert SPECIAL["other_security"] in flagged
+    assert len(flagged) <= 3  # normal fixture stocks are not flagged
+    sug = pd.read_csv(fx_built.data / "overrides_suggested.csv")
+    row = sug[sug["id"] == SPECIAL["other_security"]].iloc[0]
+    assert row["field"] == "exclude" and str(row["value"]).lower() == "true" and row["reason"]
+    html = (fx_built.reports / "coverage_report.html").read_text(encoding="utf-8")
+    assert "Suspect series" in html and SPECIAL["other_security"] in html
+    # flagged, not silently fixed: still priced until the human excludes it
+    u = pd.read_parquet(fx_built.processed / "universe.parquet")
+    assert u.loc[u["id"] == SPECIAL["other_security"], "priced"].any()
+
+
+def test_exclude_override_drops_the_series(tmp_path, fx_cfg):
+    from src.data.build_panel import build
+    from src.paths import REPO, Paths
+    from tests.fixtures.make_synthetic import make_synthetic
+
+    make_synthetic(tmp_path, seed=fx_cfg.seed)
+    ov = tmp_path / "data" / "overrides.csv"
+    with ov.open("a", encoding="utf-8", newline="") as fh:
+        fh.write(f"{SPECIAL['other_security']},all,exclude,true,human checked: different company\n")
+    paths = Paths(repo=REPO, root=tmp_path, fixture=True)
+    build(fx_cfg, paths, snapshot_id="fixture", log=lambda *_: None)
+    u = pd.read_parquet(paths.processed / "universe.parquet")
+    rows = u[u["id"] == SPECIAL["other_security"]]
+    assert len(rows) and not rows["priced"].any() and (rows["missing_reason"] == "override_excluded").all()
+    panel = pd.read_parquet(paths.processed / "panel_dev.parquet")
+    assert SPECIAL["other_security"] not in set(panel["id"])

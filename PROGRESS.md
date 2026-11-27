@@ -33,14 +33,14 @@ Rulings and ambiguities live in QUESTIONS.md.
 - [x] weights for all methods plus static_matched; execution with costs, cash, haircut and price status — 2026-11-27: costs 0/7/10/20 × haircut base/stress per method
 - [x] tests: future_corruption, eligibility, missing_open, accounting, determinism, states — 2026-11-27
 - [x] `handtrace` export (T = 2010-12-31; 3 ids: highest liquidity, median, one that later terminates), with spreadsheet instructions — 2026-11-27: real export AAPL / A / GR at 2010-12-31 in reports/hand_trace/
-- [ ] real `backtest --period train` passes G0
+- [ ] real `backtest --period train` passes G0 — blocked: needs prereg_approved, ticker_map_confirmed, coverage_accepted and tag prereg-v1 (human)
 
 This phase does not block on the hand trace; the app shows its banner until the human verifies.
 
 ### M3 · Evaluation and gates
 
 - [x] §11 metrics + schema; G1, G3a, G3b — 2026-11-27: metrics.json validated by schema; gates fail closed on missing values
-- [ ] real backtests on train and validation; `gates --latest`
+- [ ] real backtests on train and validation; `gates --latest` — blocked on the same human checkpoints; fixture flow verified
 - [x] app sections 1–3 with the trace view; test app_numbers — 2026-11-27: every metrics-derived cell carries its metrics.json path; AppTest checks the rendered tables
 
 ### M4 · Agent demo
@@ -52,14 +52,14 @@ This phase does not block on the hand trace; the app shows its banner until the 
 ### M5 · Holdout command and finish
 
 - [x] `holdout.py` and CLI with all guards, fixture-tested only; app section 5 — 2026-11-27: lock written once guards pass; plan template docs/holdout_plan.example.md; never run on real data
-- [ ] `README.md`: how to run, what each gate means, banners, and limitations
+- [x] `README.md`: how to run, what each gate means, banners, and limitations — 2026-11-27
   - delisted prices missing from free data
   - equal weight only
   - flat cost model
   - few stress episodes
   - LLM prior knowledge
   - static_matched is not investable
-- [ ] full test suite green; the app starts with no `.env`
+- [x] full test suite green; the app starts with no `.env` — 2026-11-27: ruff clean, 123 passed; app checked in the browser (real + fixture) and by AppTest with no .env
 
 → **STOP:** human writes `holdout_plan.md`, tags `holdout-ready`, and runs the holdout.
 

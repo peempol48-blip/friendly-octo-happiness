@@ -40,6 +40,7 @@ SPECIAL = {
     "bad_tick": "BADP",       # one day with price 0 (quality flag + override)
     "no_data": "GONE",        # member early on, no Yahoo data at all
     "dotted": "BF.B",         # '.' in constituents, '-' on Yahoo
+    "other_security": "S50",  # Yahoo series under this ticker is a tiny, different security
 }
 
 START, END = "2014-01-01", "2021-12-31"
@@ -217,6 +218,12 @@ def make_synthetic(root, seed: int = 20261127) -> Path:
             df.loc[ZVOL_DAYS[0]:ZVOL_DAYS[1], "Volume"] = 0.0
         elif tk == SPECIAL["bad_tick"]:
             df.loc[BADP_DAY, ["Close", "Adj Close"]] = 0.0
+        if tk == SPECIAL["other_security"]:
+            orng = np.random.default_rng(seed + 6)
+            tiny = 4.0 * np.cumprod(1 + orng.normal(0, 0.04, len(df)))
+            for c in ("Open", "High", "Low", "Close", "Adj Close"):
+                df[c] = tiny
+            df["Volume"] = np.round(orng.uniform(500, 8000, len(df)))
         sym = tk.replace(".", "-")
         _write_csv(df, raw / "prices" / f"{sym}.csv", float_format="%.6f")
 

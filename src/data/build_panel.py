@@ -21,7 +21,11 @@ from src.manifest import determinism_hash, sha256_file, utc_now, write_json
 MARKET_IDS = ("^GSPC", "SPY", "DTB3", "FF_MOM")
 PANEL_COLS = ["date", "id", "open", "close", "adj_close", "adj_open", "volume", "dividends", "splits"]
 OVERRIDE_FIELDS = {"open": "Open", "high": "High", "low": "Low", "close": "Close",
-                   "adj_close": "Adj Close", "volume": "Volume"}
+                   "adj_close": "Adj Close", "volume": "Volume", "exclude": None}
+# Data-hygiene flag (not a research rule): an S&P 500 member whose Yahoo series trades less than this
+# median daily dollar volume while it is a member is probably a different security under the same
+# ticker. Flagged for the human (data_quality.csv, overrides_suggested.csv); never excluded silently.
+SUSPECT_MEDIAN_DOLLAR_VOLUME = 5.0e6
 
 
 class BuildError(Exception):
@@ -62,7 +66,10 @@ def load_overrides(path: Path) -> pd.DataFrame:
     bad = set(o["field"]) - set(OVERRIDE_FIELDS)
     if bad:
         raise BuildError(f"{path}: unknown override fields {sorted(bad)}")
-    o["date"] = pd.to_datetime(o["date"])
+    excl = o["field"] == "exclude"
+    o["date"] = pd.to_datetime(o["date"].where(~excl, None), errors="coerce")
+    if o.loc[~excl, "date"].isna().any():
+        raise BuildError(f"{path}: rows other than `exclude` need a valid date")
     return o
 
 
@@ -232,7 +239,9 @@ def build(cfg, paths, snapshot_id: str, log=print) -> dict:
     needed = sorted({i for _, ids in rows for i in ids})
 
     # ---- stock prices --------------------------------------------------------
-    frames, flags, first_dates = [], [], {}
+    excluded = set(overrides.loc[(overrides["field"] == "exclude")
+                                 & overrides["value"].str.strip().str.lower().isin(["true", "1", "yes"]), "id"])
+    frames, flags, first_dates, dollar_vol = [], [], {}, {}
     for sym in sorted(available):
         raw = read_price_csv(price_files[sym])
         raw = raw[raw.index.isin(cal_idx)]
@@ -241,7 +250,10 @@ def build(cfg, paths, snapshot_id: str, log=print) -> dict:
         first_dates[sym] = raw.index[0]
         if sym not in needed:
             continue
-        ov = overrides[overrides["id"] == sym]
+        dollar_vol[sym] = (raw["Close"] * raw["Volume"]).loc[:dev_end]
+        if sym in excluded:
+            continue
+        ov = overrides[(overrides["id"] == sym) & (overrides["field"] != "exclude")]
         flags += quality_flags(sym, raw, set(ov["date"]), dev_end)
         raw = raw.copy()
         for r in ov.itertuples():
@@ -255,11 +267,6 @@ def build(cfg, paths, snapshot_id: str, log=print) -> dict:
 
     cands = ticker_candidates(cons, cfg.universe.start, available, first_dates)
     _write_csv(cands, paths.data / "ticker_map_candidates.csv")
-    qcols = ["id", "date", "end_date", "flag", "value", "overridden"]
-    q = pd.DataFrame(flags, columns=qcols)
-    q = q[q["date"] <= dev_end].sort_values(["date", "id", "flag"]).reset_index(drop=True)
-    _write_csv(q.assign(date=q["date"].dt.date, end_date=pd.to_datetime(q["end_date"]).dt.date),
-               paths.data / "data_quality.csv")
 
     # ---- market series --------------------------------------------------------
     mk = []
@@ -318,7 +325,9 @@ def build(cfg, paths, snapshot_id: str, log=print) -> dict:
             priced = bool(i in adj_wide.columns and pd.notna(adj_wide.at[t, i]))
             reason = ""
             if not priced:
-                if i not in available:
+                if i in excluded:
+                    reason = "override_excluded"
+                elif i not in available:
                     reason = "no_yahoo_data"
                 elif i not in st.index or t < st.at[i, "first_date"]:
                     sp = max([d for d in starts.get(i, [t]) if d <= t], default=t)
@@ -332,6 +341,29 @@ def build(cfg, paths, snapshot_id: str, log=print) -> dict:
     universe = pd.DataFrame(urecs, columns=["date", "id", "raw_ticker", "priced", "missing_reason"])
     universe = universe.sort_values(["date", "id"]).reset_index(drop=True)
     universe.to_parquet(paths.processed / "universe.parquet", index=False)
+
+    # ---- quality flags (incl. likely other-security series) -------------------
+    spans = universe.groupby("id")["date"].agg(["min", "max"])
+    suggested = []
+    for i, (lo, hi) in spans.iterrows():
+        dv = dollar_vol.get(i)
+        if dv is None:
+            continue
+        med = float(dv.loc[lo - pd.offsets.MonthBegin(1):hi].median())
+        if np.isfinite(med) and med < SUSPECT_MEDIAN_DOLLAR_VOLUME:
+            flags.append({"id": i, "date": lo, "end_date": hi, "flag": "low_dollar_volume", "value": med,
+                          "overridden": i in excluded})
+            if i not in excluded:
+                suggested.append({"id": i, "date": "all", "field": "exclude", "value": "true",
+                                  "reason": f"median daily dollar volume {med:,.0f} while a member: likely a "
+                                            "different security under this ticker (check before excluding)"})
+    qcols = ["id", "date", "end_date", "flag", "value", "overridden"]
+    q = pd.DataFrame(flags, columns=qcols)
+    q = q[q["date"] <= dev_end].sort_values(["date", "id", "flag"]).reset_index(drop=True)
+    _write_csv(q.assign(date=q["date"].dt.date, end_date=pd.to_datetime(q["end_date"]).dt.date),
+               paths.data / "data_quality.csv")
+    _write_csv(pd.DataFrame(suggested, columns=["id", "date", "field", "value", "reason"]),
+               paths.data / "overrides_suggested.csv")
 
     bm = {
         "snapshot_id": snapshot_id,

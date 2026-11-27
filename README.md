@@ -54,7 +54,11 @@ until `prereg_approved`, `ticker_map_confirmed` and `coverage_accepted` are all 
    `prereg_approved: true`, commit, then `git tag prereg-v1`.
 2. **Data:** read `reports/coverage_report.html`, copy confirmed renames from
    `data/ticker_map_candidates.csv` (most rows are index swaps, not renames) to `data/ticker_map.csv`
-   (columns `old,new,date,note`), re-run `build`, then set `ticker_map_confirmed` and `coverage_accepted`.
+   (columns `old,new,date,note`). Check the **Suspect series** section of the coverage report: members whose
+   Yahoo series trades far too little to be the S&P 500 company (11 in the current snapshot, e.g. GR is not
+   Goodrich). Copy the rows you confirm from `data/overrides_suggested.csv` to `data/overrides.csv`
+   (`exclude` rows drop the whole series). Re-run `build`, then set `ticker_map_confirmed` and
+   `coverage_accepted`.
 3. **Optional:** recompute the three stocks in `reports/hand_trace/2010-12-31/` (see its
    `INSTRUCTIONS.md`) and set `hand_trace_verified`. To let the agent call Claude instead of the mock,
    set `agent_real_allowed: true` and put `ANTHROPIC_API_KEY` in `.env` (see `.env.example`).
@@ -95,8 +99,9 @@ diagnostic and never gated.
 
 - **Delisted prices are missing from free data.** Yahoo has no history for most companies that left
   the index, so the investable set is tilted toward survivors (priced share 49% in 2001, 81% in 2018).
-  A ticker whose current Yahoo history belongs to a different company with a long history cannot be
-  detected by the reuse guard.
+  A ticker whose current Yahoo history belongs to a different company with a long history passes the
+  reuse guard; the build flags the obvious cases by dollar volume (`low_dollar_volume`), but a different
+  company of normal size under a reused ticker cannot be detected from prices alone.
 - **Equal weight only** for sleeves and the benchmark; no market-cap weighting.
 - **Flat cost model**: 7 bps per side on traded notional (sensitivity 10, 20 bps), no market impact.
 - **Few stress episodes**: Down-trend and stress states are rare, and validation has few of them, so
