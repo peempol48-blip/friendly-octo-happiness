@@ -17,11 +17,10 @@ import numpy as np
 import pandas as pd
 
 from src.agent.check_memo import check_rendered, check_template, param_tokens
-from src.agent.llm import PROPOSAL_SCHEMA, ProposalError, get_agent
+from src.agent.llm import PROPOSAL_SCHEMA, ProposalError, get_agent, get_reviewer
 from src.agent.memo import MEMO_TEMPLATE, fill_text_fields, memo_context, render
 from src.agent.registry import allowed, in_registry
 from src.agent.report import build_agent_input
-from src.agent.reviewer import AnthropicReviewer, MockReviewer
 from src.config import config_hash
 from src.eval.metrics import write_metrics
 from src.eval.robust import sharpe, sharpe_diff_test
@@ -46,6 +45,8 @@ class AgentResult:
     g4: dict
     review: dict
     memo_ok: bool
+    source: str = ""
+    why: str = ""
 
 
 def _params_json(params: dict) -> str:
@@ -109,7 +110,7 @@ def _ledger_rejection(cfg, paths, proposal: dict, reason: str, cost: float) -> N
         "llm_cost_usd": cost, "notes": reason[:500]}])
 
 
-def run_agent_demo(cfg, paths, checks: dict, log=print, agent=None) -> AgentResult:
+def run_agent_demo(cfg, paths, checks: dict, log=print, agent=None, provider: str | None = None) -> AgentResult:
     from src.engine import run_backtest
 
     try:
@@ -118,9 +119,9 @@ def run_agent_demo(cfg, paths, checks: dict, log=print, agent=None) -> AgentResu
         raise ProposalRejected(f"parent: {e}") from e
     train_m, parent_m = load_metrics(tr["dir"]), load_metrics(va["dir"])
     agent_input = build_agent_input(train_m, parent_m, allowed(cfg))
-    agent = agent or get_agent(cfg, checks, load_env=not paths.fixture)
-    source = "MOCK AGENT (demo_default from config)" if agent.mock else f"Claude ({cfg.agent.model})"
-    log(f"agent: {source}; parent {va['run_id']}")
+    agent = agent or get_agent(cfg, checks, load_env=not paths.fixture, provider=provider)
+    source = agent.label
+    log(f"agent: {source}; parent {va['run_id']}" + (f" (mock because {agent.why})" if agent.mock else ""))
     try:
         proposal, cost = agent.propose(agent_input, cfg)
     except ProposalError as e:
@@ -133,7 +134,7 @@ def run_agent_demo(cfg, paths, checks: dict, log=print, agent=None) -> AgentResu
         raise
     res = run_backtest(cfg, paths, "validation", actor="agent", experiment=proposal["experiment"],
                        parent_run_id=proposal["parent_run_id"], llm_cost_usd=cost,
-                       notes=f"agent {'mock' if agent.mock else cfg.agent.model}", log=log)
+                       notes=f"agent {source}", log=log)
     d = res.run_dir
     variant = load_metrics(d)
     variant["vs_parent"] = compute_vs_parent(cfg, va["dir"], d)
@@ -144,7 +145,7 @@ def run_agent_demo(cfg, paths, checks: dict, log=print, agent=None) -> AgentResu
     problems = check_template(text_t, allowed=param_tokens(proposal["experiment"]["params"]))
     rendered = render(text_t, memo_context(proposal, parent_m, variant, g4_pre, source))
     problems += check_rendered(rendered)
-    reviewer = MockReviewer() if agent.mock else AnthropicReviewer(cfg.agent.reviewer_model)
+    reviewer = get_reviewer(agent, cfg)
     review = reviewer.review(rendered, {"G4_before_review": g4_pre})
     g4 = g4_gate(cfg, variant, review)
     if problems:
@@ -153,11 +154,14 @@ def run_agent_demo(cfg, paths, checks: dict, log=print, agent=None) -> AgentResu
     g4["memo_ok"] = not problems
     g4["mock"] = bool(agent.mock)
     write_json(d / "agent_input.json", agent_input)
-    write_json(d / "proposal.json", {**proposal, "source": source, "mock": bool(agent.mock), "llm_cost_usd": cost})
+    write_json(d / "proposal.json", {**proposal, "source": source, "mock": bool(agent.mock), "llm_cost_usd": cost,
+                                     "provider": agent.provider, "model": agent.model,
+                                     "reviewer": getattr(reviewer, "name", "mock"),
+                                     "mock_reason": agent.why if agent.mock else ""})
     (d / "memo_template.md").write_text(text_t, encoding="utf-8", newline="\n")
     (d / "memo.md").write_text(rendered, encoding="utf-8", newline="\n")
     write_json(d / "memo_check.json", {"ok": not problems, "problems": problems})
     write_json(d / "review.json", review)
     write_json(d / "g4.json", g4)
     return AgentResult(run_id=res.run_id, run_dir=d, mock=bool(agent.mock), proposal=proposal, g4=g4,
-                       review=review, memo_ok=not problems)
+                       review=review, memo_ok=not problems, source=source, why=agent.why)

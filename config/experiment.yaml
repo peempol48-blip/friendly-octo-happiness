@@ -39,9 +39,12 @@ evaluation:
 gates: {t_known: 2.0, t_new: 3.0, p_timing: 0.10, p_state: 0.05, state_min_months: 24,
         state_min_episodes: 3, dsr_min: 0.95, accounting_tol: 1.0e-8, weight_sum_tol: 1.0e-9}
 agent:
-  provider: mock                 # becomes anthropic only if agent_real_allowed and a key exists
-  model: claude-sonnet-5-5
+  provider: anthropic           # anthropic (Claude) | openai (GPT) | mock; a real call also needs
+                                # agent_real_allowed: true and that provider's API key, else MockAgent
+  model: claude-sonnet-5-5       # Claude proposer
   reviewer_model: claude-haiku-5-5
+  openai_model: gpt-6.2-sol      # GPT proposer
+  openai_reviewer_model: gpt-6-luna
   max_usd_per_call: 1.00
   budget_per_session: 1          # submission demo: one experiment
   allowed_period: validation

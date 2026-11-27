@@ -208,8 +208,14 @@ def handtrace(
 
 
 @app.command()
-def agent(fixture: bool = typer.Option(False, "--fixture")):
-    """Run the one-experiment agent demo on the validation period."""
+def agent(
+    fixture: bool = typer.Option(False, "--fixture"),
+    provider: str = typer.Option(None, "--provider",
+                                 help="anthropic (Claude) | openai (GPT) | mock; default: agent.provider in the config"),
+):
+    """Run the one-experiment agent demo on the validation period (Claude, GPT or the mock)."""
+    if provider is not None and provider not in ("anthropic", "openai", "mock"):
+        _fail(f"unknown --provider {provider!r}: use anthropic, openai or mock")
     _guard_real(fixture)
     from src.agent.runner import ProposalRejected, run_agent_demo
     from src.checkpoints import load_checks
@@ -220,11 +226,13 @@ def agent(fixture: bool = typer.Option(False, "--fixture")):
     paths, cfg = _ctx(fixture)
     checks = load_checks(paths.human_checks)
     try:
-        res = run_agent_demo(cfg, paths, checks, log=typer.echo)
+        res = run_agent_demo(cfg, paths, checks, log=typer.echo, provider=provider)
     except (ProposalRejected, EngineError) as e:
         _fail(f"proposal rejected (ledgered): {e}")
     if res.mock:
-        typer.echo("MOCK AGENT: the proposal came from config demo_default, not from an LLM")
+        typer.echo(f"MOCK AGENT: the proposal came from config demo_default, not from an LLM ({res.why})")
+    else:
+        typer.echo(f"proposed by {res.source}; reviewed by {res.review.get('reviewer')}")
     typer.echo(f"experiment: {res.proposal['experiment']}  parent: {res.proposal['parent_run_id']}")
     typer.echo(f"variant run: {res.run_id}  memo check: {'ok' if res.memo_ok else 'REJECTED'}  "
                f"reviewer veto: {res.review['veto']} ({res.review.get('reason')})")

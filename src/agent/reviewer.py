@@ -56,12 +56,18 @@ class AnthropicReviewer:
             return {"veto": True, "reason": "overclaim", "note": "reviewer declined; treated as veto",
                     "reviewer": self.name}
         text = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
-        try:
-            out = json.loads(text)
-        except json.JSONDecodeError:
-            return {"veto": True, "reason": "overclaim", "note": "unreadable review; treated as veto",
-                    "reviewer": self.name}
-        reason = out.get("reason") if out.get("reason") in REASONS else None
-        veto = bool(out.get("veto")) and reason is not None
-        return {"veto": veto, "reason": reason if veto else None, "note": str(out.get("note", ""))[:300],
-                "reviewer": self.name}
+        return normalize_review(text, self.name)
+
+
+def normalize_review(text: str, reviewer: str) -> dict:
+    """Parse a reviewer reply. Unreadable = veto (fails closed); a veto needs one of the three reasons."""
+    try:
+        out = json.loads(text)
+    except (json.JSONDecodeError, TypeError):
+        return {"veto": True, "reason": "overclaim", "note": "unreadable review; treated as veto", "reviewer": reviewer}
+    if not isinstance(out, dict):
+        return {"veto": True, "reason": "overclaim", "note": "unreadable review; treated as veto", "reviewer": reviewer}
+    reason = out.get("reason") if out.get("reason") in REASONS else None
+    veto = bool(out.get("veto")) and reason is not None
+    return {"veto": veto, "reason": reason if veto else None, "note": str(out.get("note", ""))[:300],
+            "reviewer": reviewer}

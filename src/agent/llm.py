@@ -1,8 +1,9 @@
-"""Proposal source (CLAUDE.md §12 step 2): MockAgent, or Claude through the Anthropic SDK.
+"""Proposal source (CLAUDE.md §12 step 2): MockAgent, Claude (Anthropic SDK) or GPT (OpenAI SDK).
 
-The real agent is used only when human_checks.yaml has agent_real_allowed: true AND an
-ANTHROPIC_API_KEY is in the environment (a local .env is loaded into the environment, never printed).
-No tools, JSON only (structured output), validated against schemas/proposal.schema.json, up to 2 retries.
+A real LLM is used only when human_checks.yaml has agent_real_allowed: true AND the chosen provider's
+key is in the environment (ANTHROPIC_API_KEY or OPENAI_API_KEY; a local .env is loaded into the
+environment, never printed). Otherwise MockAgent returns config demo_default and says why.
+No tools, JSON only (structured output against schemas/proposal.schema.json), up to 2 retries.
 """
 
 from __future__ import annotations
@@ -16,9 +17,16 @@ import jsonschema
 from src.paths import REPO
 
 PROPOSAL_SCHEMA = json.loads((REPO / "schemas" / "proposal.schema.json").read_text(encoding="utf-8"))
-# USD per million tokens (input, output) for cost accounting in the ledger
-PRICES = {"claude-sonnet-5-5": (2.0, 10.0), "claude-haiku-5-5": (0.10, 0.50), "claude-opus-5-5": (4.0, 20.0)}
+PROVIDERS = ("anthropic", "openai", "mock")
+KEY_ENV = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}
+# USD per million tokens (input, output), standard rates, for the ledger and the per-call cap
+PRICES = {
+    "claude-opus-5-5": (4.0, 20.0), "claude-sonnet-5-5": (2.0, 10.0), "claude-haiku-5-5": (0.10, 0.50),
+    "gpt-6.2-astra": (8.0, 40.0), "gpt-6.2-sol": (2.0, 10.0), "gpt-6-luna": (0.10, 0.50),
+}
+UNKNOWN_PRICE = (10.0, 50.0)   # unknown model: assume an expensive one so the cost cap trips early
 MAX_RETRIES = 2
+MAX_OUTPUT_TOKENS = 16000
 
 SYSTEM = (
     "You are a quantitative research assistant. You receive aggregated backtest tables (no tickers, no dates) "
@@ -33,13 +41,20 @@ class ProposalError(Exception):
     pass
 
 
-def _strip_schema(s):
+def price(model: str) -> tuple[float, float]:
+    return PRICES.get(model, UNKNOWN_PRICE)
+
+
+def strict_schema(s):
     """Structured-output schema: drop keywords outside the supported subset (lengths, $schema, title)."""
     if isinstance(s, dict):
-        return {k: _strip_schema(v) for k, v in s.items() if k not in ("$schema", "title", "minLength", "maxLength")}
+        return {k: strict_schema(v) for k, v in s.items() if k not in ("$schema", "title", "minLength", "maxLength")}
     if isinstance(s, list):
-        return [_strip_schema(v) for v in s]
+        return [strict_schema(v) for v in s]
     return s
+
+
+_strip_schema = strict_schema  # backwards-compatible name
 
 
 def parse_proposal(text: str) -> dict:
@@ -56,7 +71,14 @@ def parse_proposal(text: str) -> dict:
 
 class MockAgent:
     name = "mock"
+    provider = "mock"
     mock = True
+    client = None
+    model = None
+    label = "MOCK AGENT (demo_default from config)"
+
+    def __init__(self, why: str = "provider is mock"):
+        self.why = why
 
     def propose(self, agent_input: dict, cfg) -> tuple[dict, float]:
         d = cfg.agent.demo_default
@@ -71,35 +93,42 @@ class MockAgent:
         }, 0.0
 
 
-class AnthropicAgent:
-    name = "anthropic"
+class JSONProposalAgent:
+    """Shared loop: ask for the JSON proposal, validate it, retry up to MAX_RETRIES with the error."""
+
+    provider = "?"
+    family = "?"
     mock = False
+    why = ""
 
     def __init__(self, client=None, model: str | None = None):
-        if client is None:
-            import anthropic
-
-            client = anthropic.Anthropic()
-        self.client = client
+        self.client = client if client is not None else self._default_client()
         self.model = model
+
+    @property
+    def label(self) -> str:
+        return f"{self.family} ({self.model})"
+
+    def _default_client(self):
+        raise NotImplementedError
+
+    def _ask(self, model: str, messages: list) -> tuple[str, int, int, bool]:
+        """-> (text, input_tokens, output_tokens, refused)"""
+        raise NotImplementedError
 
     def propose(self, agent_input: dict, cfg) -> tuple[dict, float]:
         model = self.model or cfg.agent.model
-        pin, pout = PRICES.get(model, (10.0, 50.0))
+        self.model = model
+        pin, pout = price(model)
         messages = [{"role": "user", "content": json.dumps(agent_input, indent=1)}]
         cost, last = 0.0, None
         for _attempt in range(1 + MAX_RETRIES):
-            kw = {"model": model, "max_tokens": 16000, "system": SYSTEM, "messages": messages,
-                  "output_config": {"format": {"type": "json_schema", "schema": _strip_schema(PROPOSAL_SCHEMA)}}}
-            if model.startswith(("claude-sonnet-5-5", "claude-opus-5", "claude-fable")):
-                kw.update(betas=["server-side-fallback-2026-07-01"], fallbacks="default")
-            resp = self.client.beta.messages.create(**kw)
-            cost += (resp.usage.input_tokens * pin + resp.usage.output_tokens * pout) / 1e6
+            text, tin, tout, refused = self._ask(model, messages)
+            cost += (tin * pin + tout * pout) / 1e6
             if cost > cfg.agent.max_usd_per_call:
                 raise ProposalError(f"LLM cost {cost:.4f} USD exceeds max_usd_per_call")
-            if resp.stop_reason == "refusal":
-                raise ProposalError("the model declined the request (stop_reason refusal)")
-            text = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
+            if refused:
+                raise ProposalError(f"the model declined the request ({self.label})")
             try:
                 return parse_proposal(text), cost
             except ProposalError as e:
@@ -110,11 +139,65 @@ class AnthropicAgent:
         raise ProposalError(f"no valid proposal after {MAX_RETRIES} retries: {last}")
 
 
-def get_agent(cfg, checks: dict, load_env: bool = True):
+class AnthropicAgent(JSONProposalAgent):
+    """Claude through the Anthropic SDK: structured output, server-side refusal fallback on Sonnet/Opus 5.5."""
+
+    name = "anthropic"
+    provider = "anthropic"
+    family = "Claude"
+
+    def _default_client(self):
+        import anthropic
+
+        return anthropic.Anthropic()
+
+    def _ask(self, model, messages):
+        kw = {"model": model, "max_tokens": MAX_OUTPUT_TOKENS, "system": SYSTEM, "messages": messages,
+              "output_config": {"format": {"type": "json_schema", "schema": strict_schema(PROPOSAL_SCHEMA)}}}
+        if model.startswith(("claude-sonnet-5-5", "claude-opus-5", "claude-fable")):
+            kw.update(betas=["server-side-fallback-2026-07-01"], fallbacks="default")
+        resp = self.client.beta.messages.create(**kw)
+        text = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
+        return text, resp.usage.input_tokens, resp.usage.output_tokens, resp.stop_reason == "refusal"
+
+
+def resolve_provider(cfg, checks: dict, provider: str | None) -> tuple[str, str]:
+    """-> (provider to use, reason). The reason explains a fall-back to the mock."""
+    p = provider or cfg.agent.provider
+    if p not in PROVIDERS:
+        raise ValueError(f"unknown LLM provider {p!r}; choose one of {PROVIDERS}")
+    if p == "mock":
+        return "mock", "provider is mock"
+    if checks.get("agent_real_allowed") is not True:
+        return "mock", "agent_real_allowed is false in human_checks.yaml"
+    if not os.environ.get(KEY_ENV[p]):
+        return "mock", f"{KEY_ENV[p]} is not set (.env or environment)"
+    return p, ""
+
+
+def get_agent(cfg, checks: dict, load_env: bool = True, provider: str | None = None):
     if load_env:
         from dotenv import load_dotenv
 
         load_dotenv(Path(REPO) / ".env", override=False)
-    if checks.get("agent_real_allowed") is True and os.environ.get("ANTHROPIC_API_KEY"):
-        return AnthropicAgent()
-    return MockAgent()
+    p, why = resolve_provider(cfg, checks, provider)
+    if p == "mock":
+        return MockAgent(why=why)
+    if p == "anthropic":
+        return AnthropicAgent(model=cfg.agent.model)
+    from src.agent.openai_llm import OpenAIAgent
+
+    return OpenAIAgent(model=cfg.agent.openai_model)
+
+
+def get_reviewer(agent, cfg):
+    """The reviewer comes from the same provider as the proposer (mock rules for the mock)."""
+    from src.agent.reviewer import AnthropicReviewer, MockReviewer
+
+    if agent.provider == "anthropic":
+        return AnthropicReviewer(cfg.agent.reviewer_model, client=agent.client)
+    if agent.provider == "openai":
+        from src.agent.openai_llm import OpenAIReviewer
+
+        return OpenAIReviewer(cfg.agent.openai_reviewer_model, client=agent.client)
+    return MockReviewer()

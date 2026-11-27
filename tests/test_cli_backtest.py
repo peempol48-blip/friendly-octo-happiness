@@ -37,7 +37,7 @@ def test_backtest_rejects_bad_period(tmp_path, monkeypatch):
     assert b.exit_code != 0
 
 
-def test_real_backtest_refuses_until_checkpoints(tmp_path, monkeypatch):
+def test_real_backtest_refuses_until_checkpoints(tmp_path, monkeypatch, clean_repo):
     monkeypatch.setenv("FACTOR_LAB_REAL_ROOT", str(tmp_path))
     r = CliRunner()
     for args in (["backtest", "--period", "train"], ["gates", "--latest"], ["agent"]):
@@ -62,16 +62,19 @@ def test_agent_cli_fixture_mock_and_gates_g4(tmp_path, monkeypatch):
     r = _fixture_root(tmp_path, monkeypatch)
     for period in ("train", "validation"):
         assert r.invoke(app, ["backtest", "--period", period, "--fixture"]).exit_code == 0
-    a = r.invoke(app, ["agent", "--fixture"])
+    bad = r.invoke(app, ["agent", "--fixture", "--provider", "gemini"])
+    assert bad.exit_code != 0 and "provider" in bad.output.lower()
+    a = r.invoke(app, ["agent", "--fixture", "--provider", "openai"])
     assert a.exit_code == 0, a.output
     assert "MOCK AGENT" in a.output and "G4:" in a.output
+    assert "agent_real_allowed" in a.output  # says why the real GPT call was not made
     again = r.invoke(app, ["agent", "--fixture"])
     assert again.exit_code != 0 and "rejected" in again.output
     g = r.invoke(app, ["gates", "--latest", "--fixture"])
     assert g.exit_code == 0 and "G4 agent variant" in g.output
 
 
-def test_holdout_cli_refuses_without_tag(tmp_path, monkeypatch):
+def test_holdout_cli_refuses_without_tag(tmp_path, monkeypatch, clean_repo):
     monkeypatch.setenv("FACTOR_LAB_REAL_ROOT", str(tmp_path))
     plan = tmp_path / "plan.md"
     plan.write_text("---\nsnapshot_id: x\nholdout_end: 2026-01-30\nconfigs: [{path: config/experiment.yaml, "

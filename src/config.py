@@ -162,9 +162,11 @@ class DemoDefaultCfg(_Strict):
 
 
 class AgentCfg(_Strict):
-    provider: Literal["mock", "anthropic"]
+    provider: Literal["mock", "anthropic", "openai"]
     model: str
     reviewer_model: str
+    openai_model: str
+    openai_reviewer_model: str
     max_usd_per_call: float
     budget_per_session: int
     allowed_period: Literal["validation"]

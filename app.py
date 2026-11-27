@@ -37,7 +37,7 @@ def pq(path: Path, filters=None, columns=None) -> pd.DataFrame:
 
 def show(table) -> None:
     st.markdown(f"**{table.title}**")
-    st.dataframe(table.df, hide_index=True, width="stretch")
+    st.dataframe(table.df, hide_index=True, width="stretch", alt=table.title)
 
 
 # ----------------------------------------------------------------------------- source + banners
@@ -93,7 +93,8 @@ with tabs[0]:
     c1.markdown(f"Members: **{len(members)}**")
     c2.markdown(f"Eligible for a factor: **{int(members['eligible'].sum())}**")
     c3.markdown(f"Missing a price: **{int((~members['priced'].astype(bool)).sum())}**")
-    st.dataframe(members, hide_index=True, width="stretch")
+    st.dataframe(members, hide_index=True, width="stretch",
+                 alt="Index members at T with price status, signal values, ranks and sleeves")
     elig_ids = members.loc[members["eligible"], "id"].tolist()
     if elig_ids:
         sym = st.selectbox("Trace a stock", elig_ids)
@@ -110,9 +111,10 @@ with tabs[0]:
                 "MOM (raw)": r["mom"], "valid returns (252d)": r["mom_n"], "MOM pct rank": r["mom_pct"],
                 "MOM quintile": r["mom_q"], "in MOM sleeve": bool(r["in_mom_sleeve"]),
                 "LV (raw)": r["lv"], "valid returns (63d)": r["lv_n"], "LV pct rank": r["lv_pct"],
-                "LV quintile": r["lv_q"], "in LV sleeve": bool(r["in_lv_sleeve"])}]), hide_index=True)
+                "LV quintile": r["lv_q"], "in LV sleeve": bool(r["in_lv_sleeve"])}]), hide_index=True,
+                alt=f"Signal trace for {sym} at {t_str}")
             st.plotly_chart(px.line(px_, x="date", y="adj_close", title=f"{sym}: adjusted close used (253 days to T)"),
-                            width="stretch")
+                            width="stretch", alt=f"Adjusted close of {sym} over the 253 trading days that end at T")
 
 # ----------------------------------------------------------------------------- 2. ranking
 with tabs[1]:
@@ -120,10 +122,11 @@ with tabs[1]:
         show(tb)
     ic = pq(run_dir / "ic_series.parquet")
     st.plotly_chart(px.bar(ic, x="date", y="ic", color="factor", barmode="group", title="Monthly Rank IC"),
-                    width="stretch")
+                    width="stretch", alt="Monthly rank IC of Momentum and Low Vol over the period")
     fs = pq(run_dir / "factor_strength.parquet")
     st.markdown("**Relative downside (ActiveDD21) — explanation only, never used for weights**")
-    st.dataframe(fs.tail(12), hide_index=True, width="stretch")
+    st.dataframe(fs.tail(12), hide_index=True, width="stretch",
+                 alt="Relative strength and relative downside of the two sleeves, last twelve rebalances")
     lit = ctx.paths.repo / "docs" / "literature_mapping.md"
     if lit.exists():
         with st.expander("Literature mapping (Shu & Mulvey 2024)"):
@@ -138,7 +141,7 @@ with tabs[2]:
         show(tb)
     nav = pq(run_dir / "portfolio_nav.parquet", filters=[("cost_bps", "==", 7.0), ("haircut", "==", "base")])
     st.plotly_chart(px.line(nav, x="date", y="nav", color="method", title="NAV after 7 bps costs (same months)"),
-                    width="stretch")
+                    width="stretch", alt="Net asset value of every method after costs over the same months")
     gp = ctx.validation["_dir"] / "gates.json"
     if gp.exists():
         from src.gates import explain
@@ -157,7 +160,10 @@ with tabs[3]:
         d = ctx.agent_dir
         prop = json.loads((d / "proposal.json").read_text(encoding="utf-8"))
         if prop.get("mock"):
-            st.error("MOCK AGENT — the proposal came from config demo_default, not from an LLM.")
+            st.error("MOCK AGENT — the proposal came from config demo_default, not from an LLM"
+                     + (f" ({prop['mock_reason']})." if prop.get("mock_reason") else "."))
+        else:
+            st.info(f"Proposed by {prop.get('source')}; reviewed by {prop.get('reviewer')}.")
         variant = json.loads((d / "metrics.json").read_text(encoding="utf-8"))
         exp = prop["experiment"]
         st.markdown(f"**Parent run:** `{prop['parent_run_id']}`  \n**Variant run:** `{variant['run_id']}`  \n"
