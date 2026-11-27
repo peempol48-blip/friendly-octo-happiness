@@ -60,11 +60,29 @@ until `prereg_approved`, `ticker_map_confirmed` and `coverage_accepted` are all 
    (`exclude` rows drop the whole series). Re-run `build`, then set `ticker_map_confirmed` and
    `coverage_accepted`.
 3. **Optional:** recompute the three stocks in `reports/hand_trace/2010-12-31/` (see its
-   `INSTRUCTIONS.md`) and set `hand_trace_verified`. To let the agent call Claude instead of the mock,
-   set `agent_real_allowed: true` and put `ANTHROPIC_API_KEY` in `.env` (see `.env.example`).
+   `INSTRUCTIONS.md`) and set `hand_trace_verified`. To let the agent call a real LLM instead of the
+   mock, set `agent_real_allowed: true` and put the key in `.env` (see `.env.example`):
+   `ANTHROPIC_API_KEY` for Claude, `OPENAI_API_KEY` for GPT. Choose with `agent.provider` in the config or
+   `run_lab.py agent --provider anthropic|openai|mock`.
 4. **Holdout (once):** copy `docs/holdout_plan.example.md` to `holdout_plan.md`, fill it in, commit,
    `git tag holdout-ready`, then run `uv run python run_lab.py holdout --plan holdout_plan.md` at a
    terminal. It asks you to type the first 8 hex characters of the plan's sha256 and refuses a second run.
+
+## Agent LLM providers
+
+| Provider | Proposer (config key) | Reviewer (config key) | Key in `.env` | API |
+|---|---|---|---|---|
+| `anthropic` (Claude) | `agent.model` = `claude-sonnet-5-5` | `agent.reviewer_model` = `claude-haiku-5-5` | `ANTHROPIC_API_KEY` | Messages API, JSON-schema output |
+| `openai` (GPT) | `agent.openai_model` = `gpt-6.2-sol` | `agent.openai_reviewer_model` = `gpt-6-luna` | `OPENAI_API_KEY` | Responses API, strict JSON-schema output |
+| `mock` | config `demo_default` | rule-based | none | no network |
+
+The mock is used whenever `agent_real_allowed` is false or the chosen provider's key is missing, and the
+CLI and app say why. Both real providers get the same input (aggregated tables, no tickers or dates), must
+return a proposal that passes `schemas/proposal.schema.json` (2 retries), and stop if one call would cost
+more than `agent.max_usd_per_call`. The reviewer comes from the same provider, can only veto, and an
+unreadable or refused review counts as a veto.
+
+A Thai step-by-step guide is in [docs/USAGE_TH.md](docs/USAGE_TH.md).
 
 ## What each gate means
 

@@ -71,3 +71,19 @@ log it here, and continue. Each entry: **Ruling** — why — cost if wrong.
   cost and haircut sensitivity runs are reported in metrics.json but are not separate trials.
 - **R13. Determinism of the simulator.** NAV sums run over held names only, so two runs whose id lists
   differ by names never held give bit-identical results (found by G0 on a holdout fixture run).
+
+- **R14. Second LLM provider (user request, 2026-11-28).** The agent can use GPT (OpenAI SDK, `openai`
+  package added to the dependencies beyond the §6 list) as well as Claude. `agent.provider` in the config
+  chooses (`anthropic` default), `--provider` overrides it; config gained `openai_model` (`gpt-6.2-sol`) and
+  `openai_reviewer_model` (`gpt-6-luna`), mirroring the Sonnet/Haiku pair. Gate G4 and every guard are
+  unchanged. Cost if wrong: none for results; the config hash changed before `prereg-v1`.
+- **R15. Tests are isolated from the human's state (2026-11-28).** Three tests read the real
+  `human_checks.yaml`, so they broke once the human set the checkpoints, and one could have called a paid
+  API if `.env` held keys. An autouse fixture now gives every test its own all-false checkpoint file and
+  removes API keys from the test environment; the two CLI guard tests run against a temporary git repo
+  with no tags. The assertions are unchanged (a disabled guard still fails the refusal test).
+- **Q7. Config changed after tag `prereg-v1` (please confirm).** The human tagged `prereg-v1` at
+  `0db6103`. Adding GPT (R14) added two keys to the `agent:` section of `config/experiment.yaml`
+  (`openai_model`, `openai_reviewer_model`) and set `provider: anthropic`. No §2 research value changed,
+  but the config hash differs from the runs made under the tag. Re-tag (`git tag -f prereg-v1`) after
+  committing if you accept the change; existing runs keep their own config hash in the ledger.

@@ -63,6 +63,11 @@ This phase does not block on the hand trace; the app shows its banner until the 
 
 → **STOP:** human writes `holdout_plan.md`, tags `holdout-ready`, and runs the holdout.
 
+### Requested by the human (2026-11-28)
+
+- [x] Agent works with GPT as well as Claude — 2026-11-28: OpenAI Responses API with strict JSON schema; `agent.provider` / `--provider`; tests isolated from the human's checks and keys
+- [x] Thai usage guide `docs/USAGE_TH.md` — 2026-11-28
+
 ### Extensions (only when the human asks)
 
 - **E1** Fama–MacBeth with controls (BETA252, REV21, LADV63) via `linearmodels` with a kernel covariance; spanning regression on FF5 + Mom; placebo signals.
