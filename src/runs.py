@@ -43,9 +43,13 @@ def latest_pair(paths, run_id: str | None = None) -> tuple[dict, dict]:
             raise RunLookupError(f"run {run_id} not found under {paths.runs}")
         base = hit[0]
     else:
-        base = latest_valid(paths, "validation")
-        if base is None:
+        # the newest validation run that has a valid train run with the same config (a newer validation run
+        # made under a changed config is skipped until its train run exists)
+        vals = [r for r in runs if r["period"] == "validation" and r["g0"] and r["experiment"] == "baseline"]
+        if not vals:
             raise RunLookupError(f"no valid validation run under {paths.runs}; run `backtest --period validation`")
+        complete = [v for v in vals if latest_valid(paths, "train", v["config_hash"]) is not None]
+        base = complete[-1] if complete else vals[-1]
     if base["period"] not in ("train", "validation"):
         raise RunLookupError("gates compare a train run with a validation run")
     other = "train" if base["period"] == "validation" else "validation"

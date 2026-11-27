@@ -13,13 +13,23 @@ from pathlib import Path
 
 import pandas as pd
 
+from src.app_text import (  # noqa: F401 - re-exported for app.py and tests
+    GLOSSARY,
+    MEMBER_COLUMNS,
+    METHOD_DESC,
+    STATE_DESC,
+    column_spec,
+    fmt_value,
+    source_rows,
+    verdicts,
+)
 from src.checkpoints import load_checks
 from src.paths import Paths, get_paths
 
 BANNER_COVERAGE = "ข้อสรุปใช้ได้กับหุ้นที่มีข้อมูลเท่านั้น"
 BANNER_HANDTRACE = "สูตรยังไม่ได้ตรวจด้วยมือ"
 INSUFFICIENT = "ข้อมูลไม่พอ"
-NOT_INVESTABLE = "attribution benchmark, not investable (uses the full-period average weight)"
+NOT_INVESTABLE = "ตัวเทียบแยกที่มาของผล ลงทุนจริงไม่ได้ (ใช้น้ำหนักเฉลี่ยทั้งช่วงซึ่งต้องรู้อนาคต)"
 
 
 @dataclass
@@ -69,24 +79,24 @@ def build_table(m: dict, key: str, title: str, index_name: str, rows: list[tuple
 # ----------------------------------------------------------------------------- tables
 def factor_tables(m: dict) -> list[Table]:
     names = {"mom": "Momentum", "lv": "Low Vol"}
-    ic = build_table(m, "rank_ic", "Rank IC (Spearman, monthly)", "factor",
+    ic = build_table(m, "rank_ic", "สัญญาณจัดอันดับหุ้นถูกแค่ไหน (Rank IC รายเดือน)", "factor",
                      [(names[f], [("mean IC", f"factors.{f}.ic.mean"), ("NW t", f"factors.{f}.ic.nw_t"),
                                   ("ICIR", f"factors.{f}.ic.icir"), ("months", f"factors.{f}.ic.n")])
                       for f in ("mom", "lv")])
-    q = build_table(m, "quintiles", "Mean forward return by quintile (Q5 = top)", "factor",
+    q = build_table(m, "quintiles", "ผลตอบแทนเดือนถัดไปของหุ้นแต่ละกลุ่ม (Q5 = คะแนนสูงสุด)", "factor",
                     [(names[f], [(f"Q{i}", f"factors.{f}.quintiles.Q{i}") for i in range(1, 6)]
                       + [("Q5-Q1", f"factors.{f}.q5_q1.mean"), ("Q5-Q1 NW t", f"factors.{f}.q5_q1.nw_t"),
                          ("Q5-EW", f"factors.{f}.q5_minus_ew.mean"), ("Q5-EW NW t", f"factors.{f}.q5_minus_ew.nw_t")])
                      for f in ("mom", "lv")])
     rows, flags = [], {}
     for k, r in enumerate(m["state_table"]):
-        label = f"{names[r['factor']]} · {r['state']}"
+        label = f"{names[r['factor']]} · {STATE_DESC.get(r['state'], r['state'])}"
         rows.append((label, [("mean Q5-Q1", f"state_table.{k}.mean"), ("t", f"state_table.{k}.t"),
                              ("months", f"state_table.{k}.months"), ("episodes", f"state_table.{k}.episodes")]))
         flags[label] = INSUFFICIENT if r["insufficient"] else ""
-    st = build_table(m, "state_table", "Q5-Q1 by market state at T", "factor · state", rows, {"flag": flags})
+    st = build_table(m, "state_table", "Q5 − Q1 แยกตามสภาพตลาด ณ วันตัดสินใจ", "factor · state", rows, {"flag": flags})
     pc = m["primary_contrast"]
-    prim = build_table(m, "primary_contrast", "Primary contrast: Momentum Q5-Q1, Up minus Down trend (one-sided)",
+    prim = build_table(m, "primary_contrast", "คำถามหลัก: Momentum ตอนตลาดขาขึ้นต่างจากขาลงไหม",
                        "statistic", [("Momentum Q5-Q1", [
                            ("Up mean", "primary_contrast.up_mean"), ("Down mean", "primary_contrast.down_mean"),
                            ("difference", "primary_contrast.diff"), ("p (one-sided)", "primary_contrast.p_one_sided"),
@@ -99,8 +109,9 @@ def factor_tables(m: dict) -> list[Table]:
 
 def method_tables(m: dict) -> list[Table]:
     methods = list(m["methods"])
-    labels = {k: (NOT_INVESTABLE if not v["investable"] else "investable") for k, v in m["methods"].items()}
-    main = build_table(m, "methods", "Methods (net = after 7 bps per side; gross = no costs)", "method",
+    labels = {k: (NOT_INVESTABLE if not v["investable"] else "ลงทุนได้จริง") for k, v in m["methods"].items()}
+    desc = {k: METHOD_DESC.get(k, "") for k in methods}
+    main = build_table(m, "methods", "ผลของแต่ละวิธีผสม (สุทธิ = หลังหักต้นทุน; ก่อนต้นทุน = ไม่หัก)", "method",
                        [(k, [("net Sharpe (ann.)", f"methods.{k}.net.sharpe_ann"),
                              ("gross Sharpe (ann.)", f"methods.{k}.gross.sharpe_ann"),
                              ("net CAGR", f"methods.{k}.net.cagr"), ("gross CAGR", f"methods.{k}.gross.cagr"),
@@ -110,9 +121,9 @@ def method_tables(m: dict) -> list[Table]:
                              ("break-even bps", f"methods.{k}.break_even_bps"),
                              ("avg w_MOM", f"methods.{k}.avg_w_mom"), ("DSR", f"methods.{k}.dsr.dsr"),
                              ("pending held at end", f"methods.{k}.pending_held_end")])
-                        for k in methods], {"type": labels})
+                        for k in methods], {"description": desc, "type": labels})
     cost_keys = list(next(iter(m["methods"].values()))["costs"])
-    costs = build_table(m, "costs", "Cost sensitivity: net monthly Sharpe and CAGR; stress haircut", "method",
+    costs = build_table(m, "costs", "ถ้าต้นทุนแพงขึ้นยังรอดไหม (และกรณีหุ้นถูกถอดขายได้ต่ำ)", "method",
                         [(k, [(f"Sharpe_m @{c} bps", f"methods.{k}.costs.{c}.net_sharpe_m") for c in cost_keys]
                           + [(f"CAGR @{c} bps", f"methods.{k}.costs.{c}.cagr") for c in cost_keys]
                           + [("Sharpe_m stress haircut", f"methods.{k}.stress_haircut.net_sharpe_m")])
@@ -124,23 +135,23 @@ def method_tables(m: dict) -> list[Table]:
                                            ("p (one-sided)", f"timing_value.{d}.{ref}.p_one_sided"),
                                            ("90% CI low", f"timing_value.{d}.{ref}.ci90.0"),
                                            ("90% CI high", f"timing_value.{d}.{ref}.ci90.1")]))
-    timing = build_table(m, "timing", "Timing value: dynamic minus static and static_matched (paired block bootstrap)",
+    timing = build_table(m, "timing", "การปรับน้ำหนักตามสภาพตลาดชนะวิธีคงที่ไหม",
                          "comparison", rows)
     qs = sorted(next(iter(m["methods"].values()))["quarterly"])
-    quarterly = build_table(m, "quarterly", "Quarterly net returns", "quarter",
+    quarterly = build_table(m, "quarterly", "ผลตอบแทนสุทธิรายไตรมาส", "quarter",
                             [(q, [(k, f"methods.{k}.quarterly.{q}") for k in methods]) for q in qs])
-    worse = build_table(m, "both_worse", "Quarters where Both did worse than Factor-only (market information hurt)",
+    worse = build_table(m, "both_worse", "ไตรมาสที่ both แพ้ factor_only (ข้อมูลสภาพตลาดทำให้แย่ลง)",
                         "quarter", [(r["quarter"], [("both", f"both_worse_than_factor_only_quarters.{i}.both"),
                                                     ("factor_only", f"both_worse_than_factor_only_quarters.{i}.factor_only"),
                                                     ("difference", f"both_worse_than_factor_only_quarters.{i}.diff")])
                                     for i, r in enumerate(m["both_worse_than_factor_only_quarters"])])
-    bench = build_table(m, "benchmarks", "Benchmarks", "benchmark",
+    bench = build_table(m, "benchmarks", "ตัวเทียบ", "benchmark",
                         [("EW universe (gross)", [("Sharpe (ann.)", "benchmarks.ew.gross.sharpe_ann"),
                                                   ("CAGR", "benchmarks.ew.gross.cagr"),
                                                   ("max drawdown", "benchmarks.ew.gross.max_dd")]),
                          ("SPY total return", [("Sharpe (ann.)", "benchmarks.spy.sharpe_ann"),
                                                ("CAGR", "benchmarks.spy.cagr"), ("max drawdown", "benchmarks.spy.max_dd")])])
-    diag = build_table(m, "diagnostics", "Diagnostics (never gated)", "diagnostic",
+    diag = build_table(m, "diagnostics", "ตัวชี้วัดเสริม (ไม่ใช้ตัดสิน Gate)", "diagnostic",
                        [("French momentum correlation", [("value", "diagnostics.french_mom_corr"),
                                                           ("months", "diagnostics.french_n")])])
     return [main, costs, timing, quarterly, worse, bench, diag]
@@ -150,7 +161,7 @@ def agent_table(variant: dict, parent: dict) -> Table:
     vp = variant["vs_parent"]
     k = vp["method"]
     merged = {"variant": variant, "parent": parent}
-    return build_table(merged, "agent_before_after", f"Before / after on method `{k}` (validation)", "run",
+    return build_table(merged, "agent_before_after", f"ก่อนและหลังเปลี่ยนกฎ (วิธี {k}, ช่วง validation)", "run",
                        [(who, [("net Sharpe (ann.)", f"{who}.methods.{k}.net.sharpe_ann"),
                                ("gross CAGR", f"{who}.methods.{k}.gross.cagr"),
                                ("net CAGR", f"{who}.methods.{k}.net.cagr"),
@@ -207,3 +218,4 @@ def banners(ctx: AppContext) -> list[str]:
     if not ctx.checks.get("hand_trace_verified"):
         out.append(BANNER_HANDTRACE)
     return out
+

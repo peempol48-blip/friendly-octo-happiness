@@ -4,8 +4,36 @@
     {
       "name": "factor-lab-app",
       "runtimeExecutable": "uv",
-      "runtimeArgs": ["run", "streamlit", "run", "app.py", "--server.headless", "true", "--server.port", "8501", "--browser.gatherUsageStats", "false"],
+      "runtimeArgs": [
+        "run",
+        "streamlit",
+        "run",
+        "app.py",
+        "--server.headless",
+        "true",
+        "--server.port",
+        "8501",
+        "--browser.gatherUsageStats",
+        "false"
+      ],
       "port": 8501
+    },
+    {
+      "name": "factor-lab-verify",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "streamlit",
+        "run",
+        "app.py",
+        "--server.headless",
+        "true",
+        "--server.port",
+        "8503",
+        "--browser.gatherUsageStats",
+        "false"
+      ],
+      "port": 8503
     }
   ]
 }
