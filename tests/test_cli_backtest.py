@@ -27,6 +27,8 @@ def test_backtest_and_gates_fixture_flow(tmp_path, monkeypatch):
     runs = sorted((tmp_path / "runs").glob("*_validation"))
     rep = json.loads((runs[-1] / "gates.json").read_text(encoding="utf-8"))
     assert set(rep) >= {"G0", "G1", "G3a", "G3b"}
+    gm = json.loads((runs[-1] / "gates_run_manifest.json").read_text(encoding="utf-8"))
+    assert gm["command"].startswith("gates") and "gates.json" in gm["outputs"]
 
 
 def test_backtest_rejects_bad_period(tmp_path, monkeypatch):

@@ -177,6 +177,9 @@ def gates(
     report["created_utc"] = started
     out = va["dir"] / "gates.json"
     write_json(out, report)
+    _manifest(va["dir"] / "gates_run_manifest.json", "gates" + (" --fixture" if fixture else ""), cfg,
+              cfg.data.snapshot_id, started, outputs={"gates.json": out},
+              extra={"train_run_id": tr["run_id"], "validation_run_id": va["run_id"]})
     for line in explain(report):
         typer.echo(line)
     typer.echo(f"gates written: {out}")
