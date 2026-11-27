@@ -104,5 +104,9 @@ class PITView:
 
     def tail(self, field: str, n: int, ids=None) -> pd.DataFrame:
         """Last n trading-day rows ending at as_of (positional window, T included)."""
-        w = self.get(field, ids=ids)
-        return w.iloc[-n:]
+        w = self.panel.wide(field)
+        pos = int(w.index.searchsorted(self.as_of, side="right"))
+        out = w.iloc[max(0, pos - n):pos]
+        if ids is not None:
+            out = out.reindex(columns=list(ids))
+        return out

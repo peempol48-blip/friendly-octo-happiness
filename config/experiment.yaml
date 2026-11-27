@@ -1,7 +1,7 @@
 version: 3
 seed: 20261127
 data:
-  snapshot_id: null
+  snapshot_id: 20261127-e9c8ef10
   constituents_repo: fja05680/sp500
   price_start: 1999-01-01
   index_start: 1990-01-01
