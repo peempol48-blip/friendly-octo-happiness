@@ -87,3 +87,29 @@ def test_accounting_identity_failure_stops_the_run(monkeypatch):
     monkeypatch.setattr(ex, "_CORRUPT_FOR_TEST", True)
     with pytest.raises(AccountingError):
         simulate(_inputs(o, c), rebalances={0: np.array([1.0])}, cost_bps=0.0, haircut=0.0)
+
+
+def test_nav_does_not_depend_on_unused_id_columns():
+    """Adding never-held names must leave every NAV bit-identical (G0 determinism compares runs whose
+    id lists differ only by such names)."""
+    rng = np.random.default_rng(11)
+    d, n_held, n_extra = 60, 40, 300
+    px = 50 * np.cumprod(1 + rng.normal(0, 0.02, (d, n_held + n_extra)), axis=0)
+    w = rng.uniform(0.5, 1.5, n_held)
+    w /= w.sum()
+    small = simulate(_inputs(px[:, :n_held], px[:, :n_held], rate=0.02),
+                     rebalances={0: w, 20: w[::-1].copy()}, cost_bps=7.0, haircut=0.0)
+    # interleave the unused names between held ones (sorted ids put a new name anywhere)
+    order = rng.permutation(n_held + n_extra)
+    held_pos = np.sort(order[:n_held])
+    cols = np.empty(n_held + n_extra, dtype=int)
+    cols[held_pos] = np.arange(n_held)
+    cols[np.setdiff1d(np.arange(n_held + n_extra), held_pos)] = np.arange(n_held, n_held + n_extra)
+    pxw = px[:, cols]
+    wide_w = np.zeros(n_held + n_extra)
+    wide_w[held_pos] = w
+    wide_w2 = np.zeros(n_held + n_extra)
+    wide_w2[held_pos] = w[::-1]
+    big = simulate(_inputs(pxw, pxw, rate=0.02), rebalances={0: wide_w, 20: wide_w2}, cost_bps=7.0, haircut=0.0)
+    assert np.array_equal(small.nav.values, big.nav.values)
+    assert np.array_equal(small.cash.values, big.cash.values)

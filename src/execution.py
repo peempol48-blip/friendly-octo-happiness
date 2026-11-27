@@ -55,7 +55,12 @@ def simulate(inp: SimInputs, rebalances: dict, cost_bps: float, haircut: float, 
     navs[0], cashs[0] = 1.0, 1.0
 
     def held_value(px):
-        return float(np.where(shares != 0, shares * px, 0.0).sum())
+        # sum over held names only (in id order), so unused id columns cannot change the rounding
+        m = shares != 0
+        return float((shares[m] * px[m]).sum())
+
+    def held_sum(mask, delta):
+        return float((shares[mask] * delta[mask]).sum())
 
     for i in range(1, D):
         # 1. cash interest
@@ -78,7 +83,7 @@ def simulate(inp: SimInputs, rebalances: dict, cost_bps: float, haircut: float, 
         tradable = np.isfinite(opn)
         px_open = np.where(tradable, opn, mark)
         held = shares != 0
-        nav_flow += float(np.where(held, shares * (px_open - mark), 0.0).sum())
+        nav_flow += held_sum(held, px_open - mark)
         mark = np.where(held, px_open, mark)
         target = rebalances.get(i - 1)
         if target is not None:
@@ -125,7 +130,7 @@ def simulate(inp: SimInputs, rebalances: dict, cost_bps: float, haircut: float, 
         close = inp.adj_close[i]
         held = shares != 0
         new_mark = np.where(np.isfinite(close), close, mark)
-        nav_flow += float(np.where(held, shares * (new_mark - mark), 0.0).sum())
+        nav_flow += held_sum(held, new_mark - mark)
         mark = np.where(held, new_mark, np.where(np.isfinite(close), close, mark))
         nav = held_value(mark) + cash
         if _CORRUPT_FOR_TEST:
