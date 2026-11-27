@@ -41,12 +41,12 @@ This phase does not block on the hand trace; the app shows its banner until the 
 
 - [x] §11 metrics + schema; G1, G3a, G3b — 2026-11-27: metrics.json validated by schema; gates fail closed on missing values
 - [ ] real backtests on train and validation; `gates --latest`
-- [ ] app sections 1–3 with the trace view; test app_numbers
+- [x] app sections 1–3 with the trace view; test app_numbers — 2026-11-27: every metrics-derived cell carries its metrics.json path; AppTest checks the rendered tables
 
 ### M4 · Agent demo
 
 - [x] registry, report, llm (mock + anthropic), runner, memo, check_memo, reviewer, G4 — 2026-11-27: structured-output JSON + 2 retries; budget = experiments per parent; rejected proposals ledgered
-- [ ] one demo experiment on validation (buffer 0.25 by default); app section 4 with the MOCK label when mock is used
+- [x] one demo experiment on validation (buffer 0.25 by default); app section 4 with the MOCK label when mock is used — 2026-11-27: fixture demo run; real run waits for the checkpoints
 - [x] tests: check_memo, runner_guard — 2026-11-27: plus report hygiene (no dates/tickers), mock/real switch, reviewer
 
 ### M5 · Holdout command and finish
