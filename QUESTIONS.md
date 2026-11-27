@@ -36,3 +36,32 @@ log it here, and continue. Each entry: **Ruling** — why — cost if wrong.
   Both still satisfy §6 (`pandas>=2.2`). Cost if wrong: none functionally.
 - **R4. Fixture outputs live under `runs_fixture/`** (data, runs, ledger, holdout), so fixture runs
   never write to `runs/ledger.csv` or `data/`. `runs_fixture/` is git-ignored per §7.
+
+## Engine and evaluation rulings (2026-11-27)
+
+- **R5. Which months a period evaluates.** The first decision date is the last universe month-end before
+  the period (so validation's first month, Jan 2011, is decided at 2010-12-31 with train data). Train
+  starts at the first month-end of 2001 because the universe starts on 2001-01-01, so Jan 2001 is not
+  evaluated. Cost if wrong: one month fewer in train.
+- **R6. Sleeve history buffer.** Sleeves and the EW benchmark are simulated from 15 month-ends before a
+  period's first decision, so RS63 and ActiveDD21's percentile exist from the start. Every value at T
+  uses only data up to T (future_corruption test). Cost if wrong: none for causality; RS63 is
+  undefined (neutral weight) in the first months of train either way.
+- **R7. EW benchmark.** "Eligible members" = members with a price at T and eligible for at least one
+  factor. Cost if wrong: benchmark membership differs slightly from "priced members".
+- **R8. Forward return endpoint.** R = adj_open(T'+1)/adj_open(T+1) − 1 when T'+1 is inside the
+  period; for the period's last month it ends at adj_close(T'), so train never reads validation prices
+  and validation never reads the holdout. Missing exit opens fall back to the last close.
+- **R9. Agent variant scope.** hold_buffer changes the holdings of both sleeves in every method; RS63
+  and the EW benchmark keep using the plain Q5 sleeves (the signal definition does not change). G4
+  compares the variant with its parent on the `static` method (declared before running). Cost if
+  wrong: G4 on another method could differ.
+- **R10. Agent budget.** "Budget per session" counts experiments per parent run. A rejected proposal is
+  written to the ledger with status `rejected` and counts toward N for DSR in its period (conservative).
+- **R11. Holdout lock timing.** `holdout/.lock` is written as soon as all guards pass, before any
+  computation, so a crash mid-run cannot be retried after a peek. The plan's configs may carry an
+  `experiment` (the agent variant) next to `path` and `sha256`.
+- **R12. Ledger rows.** One row per method per run at the primary setting (7 bps, base haircut); the
+  cost and haircut sensitivity runs are reported in metrics.json but are not separate trials.
+- **R13. Determinism of the simulator.** NAV sums run over held names only, so two runs whose id lists
+  differ by names never held give bit-identical results (found by G0 on a holdout fixture run).
