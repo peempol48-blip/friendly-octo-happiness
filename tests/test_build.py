@@ -184,3 +184,14 @@ def test_exclude_override_drops_the_series(tmp_path, fx_cfg):
     assert len(rows) and not rows["priced"].any() and (rows["missing_reason"] == "override_excluded").all()
     panel = pd.read_parquet(paths.processed / "panel_dev.parquet")
     assert SPECIAL["other_security"] not in set(panel["id"])
+
+
+def test_adj_high_low_bracket_close(fx_built, fx_cfg):
+    dev = pd.read_parquet(fx_built.processed / "panel_dev.parquet")
+    assert {"adj_high", "adj_low"} <= set(dev.columns)
+    s = dev[dev["id"].str.match(r"^S\d\d$")].dropna(subset=["adj_close", "adj_high", "adj_low"])
+    assert len(s) > 1000
+    assert (s["adj_low"] <= s["adj_close"] * (1 + 1e-12)).all()
+    assert (s["adj_close"] <= s["adj_high"] * (1 + 1e-12)).all()
+    sp = dev[dev["id"] == SPECIAL["split"]].set_index("date")
+    assert (sp["adj_high"] / sp["adj_close"]).loc[SPLIT_DAY] < 1.1  # adjusted across the split

@@ -50,3 +50,19 @@ agent:
   allowed_period: validation
   registry: {hold_buffer: [0.25, 0.30, 0.40]}
   demo_default: {type: hold_buffer, params: {buffer: 0.25}}
+mining:                          # Extension E5 (AI factor mining); thresholds also in prereg Addendum E5
+  rounds: 5
+  per_round: 5
+  max_candidates: 50
+  max_usd_per_session: 5.00
+  shortlist_max: 3
+  max_corr: 0.7
+  min_coverage: 0.8
+  max_len: 250
+  max_depth: 6
+  max_window: 252
+  max_consts: 3
+  causality_checks: 3
+  mock_expressions: ["-ts_sum(ret, 21)", "-ts_std(ret, 21) / ts_std(ret, 252)", "rank(volume) - rank(ts_mean(volume, 63))",
+                     "(adj_close - ts_min(adj_low, 252)) / (ts_max(adj_high, 252) - ts_min(adj_low, 252))",
+                     "-ts_corr(ret, volume, 63)"]

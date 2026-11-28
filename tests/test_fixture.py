@@ -62,3 +62,30 @@ def test_fixture_contains_special_cases(tmp_path):
     for f in ("index/GSPC.csv", "index/SPY.csv", "dtb3.csv", "F-F_Momentum_Factor_CSV.zip"):
         assert (raw / f).exists(), f
     assert (snap.parent.parent / "ticker_map.csv").exists()
+
+
+def _month_ic(raw):
+    closes = {}
+    for f in (raw / "prices").glob("S*.csv"):
+        px = pd.read_csv(f, parse_dates=["Date"]).set_index("Date")["Adj Close"]
+        closes[f.stem] = px
+    wide = pd.DataFrame(closes).loc["2016-01-01":"2017-12-31"]
+    me = wide.groupby(wide.index.to_period("M")).tail(1)
+    r = me.pct_change()
+    ics = []
+    for k in range(1, len(r) - 1):
+        sig, nxt = -r.iloc[k], r.iloc[k + 1]
+        ok = sig.notna() & nxt.notna()
+        ics.append(sig[ok].rank().corr(nxt[ok].rank()))
+    return float(pd.Series(ics).mean())
+
+
+def test_planted_reversal_only_when_asked(tmp_path):
+    plain = make_synthetic(tmp_path / "plain")
+    planted = make_synthetic(tmp_path / "planted", planted="reversal")
+    assert _month_ic(planted / "raw") > 0.15
+    assert _month_ic(plain / "raw") < 0.10
+    a = (plain / "raw" / "prices" / "S10.csv").read_bytes()
+    b = (planted / "raw" / "prices" / "S10.csv").read_bytes()
+    assert a != b
+    assert (plain / "raw" / "index" / "GSPC.csv").read_bytes() == (planted / "raw" / "index" / "GSPC.csv").read_bytes()

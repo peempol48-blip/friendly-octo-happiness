@@ -174,6 +174,22 @@ class AgentCfg(_Strict):
     demo_default: DemoDefaultCfg
 
 
+class MiningCfg(_Strict):
+    rounds: int
+    per_round: int
+    max_candidates: int
+    max_usd_per_session: float
+    shortlist_max: int
+    max_corr: float
+    min_coverage: float
+    max_len: int
+    max_depth: int
+    max_window: int
+    max_consts: int
+    causality_checks: int
+    mock_expressions: tuple[str, ...]
+
+
 class Config(_Strict):
     version: int
     seed: int
@@ -190,6 +206,7 @@ class Config(_Strict):
     evaluation: EvaluationCfg
     gates: GatesCfg
     agent: AgentCfg
+    mining: MiningCfg
 
     @field_validator("version")
     @classmethod

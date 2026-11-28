@@ -19,7 +19,8 @@ from src.data.snapshot import load_snapshot_manifest
 from src.manifest import determinism_hash, sha256_file, utc_now, write_json
 
 MARKET_IDS = ("^GSPC", "SPY", "DTB3", "FF_MOM")
-PANEL_COLS = ["date", "id", "open", "close", "adj_close", "adj_open", "volume", "dividends", "splits"]
+PANEL_COLS = ["date", "id", "open", "close", "adj_close", "adj_open", "adj_high", "adj_low", "volume",
+              "dividends", "splits"]
 OVERRIDE_FIELDS = {"open": "Open", "high": "High", "low": "Low", "close": "Close",
                    "adj_close": "Adj Close", "volume": "Volume", "exclude": None}
 # Data-hygiene flag (not a research rule): an S&P 500 member whose Yahoo series trades less than this
@@ -180,7 +181,8 @@ def adjust(raw: pd.DataFrame) -> pd.DataFrame:
     adj = raw["Adj Close"] / close.where(close != 0)
     return pd.DataFrame({
         "open": raw["Open"], "close": close, "adj_close": raw["Adj Close"],
-        "adj_open": raw["Open"] * adj, "volume": raw["Volume"],
+        "adj_open": raw["Open"] * adj, "adj_high": raw["High"] * adj, "adj_low": raw["Low"] * adj,
+        "volume": raw["Volume"],
         "dividends": raw["Dividends"].fillna(0.0), "splits": raw["Stock Splits"].fillna(0.0),
     }, index=raw.index).astype("float64")
 

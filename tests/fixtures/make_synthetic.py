@@ -42,6 +42,7 @@ SPECIAL = {
     "dotted": "BF.B",         # '.' in constituents, '-' on Yahoo
     "other_security": "S50",  # Yahoo series under this ticker is a tiny, different security
 }
+PLANTED = {"reversal": "-ts_sum(ret, 21)"}  # make_synthetic(planted=...) -> a DSL formula that finds it
 
 START, END = "2014-01-01", "2021-12-31"
 SPLIT_DAY = "2017-06-15"
@@ -115,6 +116,18 @@ def _write_csv(df: pd.DataFrame, path: Path, **kw) -> None:
         df.to_csv(fh, lineterminator="\n", **kw)
 
 
+def _plant_reversal(rets: np.ndarray, month_idx: np.ndarray, strength: float) -> np.ndarray:
+    """E5 test signal: next month's drift is -strength x this month's return (one-month reversal)."""
+    out = rets.copy()
+    prev = None
+    for j in range(int(month_idx.max()) + 1):
+        mask = month_idx == j
+        if prev is not None:
+            out[mask] += -strength * prev / mask.sum()
+        prev = float(np.prod(1 + out[mask]) - 1)
+    return out
+
+
 def _stock_frame(days, rets, rng, start_px, *, split_day=None, div_day=None, div_amt=0.0):
     """Raw (unadjusted) OHLC + Yahoo-style Adj Close from daily economic returns."""
     n = len(days)
@@ -159,7 +172,7 @@ def _stock_frame(days, rets, rng, start_px, *, split_day=None, div_day=None, div
                         index=pd.DatetimeIndex(days, name="Date"))
 
 
-def make_synthetic(root, seed: int = 20261127) -> Path:
+def make_synthetic(root, seed: int = 20261127, planted: str | None = None) -> Path:
     root = Path(root)
     rng = np.random.default_rng(seed + 0)
     days = _calendar()
@@ -197,6 +210,8 @@ def make_synthetic(root, seed: int = 20261127) -> Path:
         if tk == SPECIAL["missing_open"]:
             mu[: len(months)] = np.abs(mu) + 0.02
         rets = beta * m + mu[month_idx] / 21.0 + sigma * srng.standard_normal(n)
+        if planted == "reversal":
+            rets = _plant_reversal(rets, month_idx, strength=0.6)
         kw = {}
         if tk == SPECIAL["split"]:
             kw = {"split_day": pd.Timestamp(SPLIT_DAY)}

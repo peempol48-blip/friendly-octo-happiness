@@ -59,3 +59,12 @@ def test_period_bounds_resolve_snapshot_end():
     assert str(end.date()) == "2026-11-20"
     assert str(cfg.holdout_start.date()) == "2019-01-01"
     assert str(cfg.dev_end.date()) == "2018-12-31"
+
+
+def test_mining_config_loads():
+    cfg = load_config(ROOT / "config" / "experiment.yaml")
+    m = cfg.mining
+    assert (m.max_corr, m.min_coverage, m.max_len, m.max_depth, m.max_window, m.max_consts) == (0.7, 0.8, 250, 6, 252, 3)
+    assert m.causality_checks == 3 and m.shortlist_max >= 1 and m.mock_expressions
+    fx = load_config(ROOT / "config" / "fixture.yaml")
+    assert "-ts_sum(ret, 21)" in fx.mining.mock_expressions
