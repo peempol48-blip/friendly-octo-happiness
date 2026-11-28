@@ -254,9 +254,11 @@ with tabs[1]:
     members = uni.drop(columns=["date"], errors="ignore").merge(scores.drop(columns=["date", "priced"]), on="id", how="left")
     members["eligible"] = members["mom_eligible"].fillna(False) | members["lv_eligible"].fillna(False)
     bought = bought_members(members)
+    st.markdown(f"สภาพตลาดเดือนนี้: **{STATE_DESC.get(srow['state'], srow['state'])}**",
+                help=f"ขาขึ้นหรือขาลง = ดัชนีอยู่เหนือหรือใต้ค่าเฉลี่ย {cfg.market_state.trend_sma} วัน; "
+                     f"ความผันผวน {cfg.market_state.vol_window} วันเดือนนี้อยู่ที่ percentile {srow['vol_pct']:.1f} "
+                     f"ของช่วงก่อนหน้า (ตั้งแต่ {cfg.market_state.stress_pct:g} ขึ้นไปนับว่าผันผวนสูง)")
     with st.grid("auto", min_column_width=180):
-        st.metric("สภาพตลาด", STATE_DESC.get(srow["state"], srow["state"]), border=True, height="stretch",
-                  help=f"ความผันผวน 21 วันอยู่ที่ percentile {srow['vol_pct']:.1f} ของ 3 ปีก่อนหน้า")
         st.metric("หุ้นในดัชนี", len(members), border=True, height="stretch",
                   help=f"ไม่มีราคา {int((~members['priced'].astype(bool)).sum())} ตัว (ดูเหตุผลในตัวเลขละเอียด)")
         st.metric("มีข้อมูลพอให้คะแนน", int(members["eligible"].sum()), border=True, height="stretch",
@@ -307,11 +309,11 @@ with tabs[2]:
     st.markdown("**ผลตอบแทนเฉลี่ยต่อเดือนของหุ้นแต่ละกลุ่ม** (Q1 = คะแนนต่ำสุด, Q5 = คะแนนสูงสุด)")
     st.altair_chart(
         alt.Chart(q_long).mark_bar().encode(
-            x=alt.X("กลุ่ม:N", title="กลุ่มคะแนน"), xOffset="กฎ:N",
+            x=alt.X("กลุ่ม:N", title="กลุ่มคะแนน", axis=alt.Axis(labelAngle=0)), xOffset="กฎ:N",
             y=alt.Y("ผลตอบแทน:Q", title="ผลตอบแทนเฉลี่ยต่อเดือน", axis=alt.Axis(format="%")),
             color=alt.Color("กฎ:N", title="กฎ"),
             tooltip=["กฎ:N", "กลุ่ม:N", alt.Tooltip("ผลตอบแทน:Q", format=".2%")]),
-        alt="ผลตอบแทนเฉลี่ยต่อเดือนของหุ้นกลุ่ม Q1 ถึง Q5 ของแต่ละกฎ")
+        height=320, alt="ผลตอบแทนเฉลี่ยต่อเดือนของหุ้นกลุ่ม Q1 ถึง Q5 ของแต่ละกฎ")
     st.caption("ถ้ากฎใช้ได้ แท่งควรสูงขึ้นจาก Q1 ไป Q5 และ Q5 ควรสูงกว่า Q1 อย่างชัดเจน")
     how_to_read(
         "- **IC เฉลี่ย**: บวก = อันดับถูกทาง; ในงานจริงค่าราว 0.02–0.05 ก็มีประโยชน์แล้ว\n"
