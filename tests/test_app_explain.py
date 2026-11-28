@@ -109,3 +109,52 @@ def test_glossary_terms_are_in_the_explainer_document():
     for term, meaning in GLOSSARY:
         assert term in doc, term
         assert THAI.search(meaning), term
+
+
+# ----------------------------------------------------------------------------- plain-language layer (newcomer app)
+def _flipped(runs, ok: bool):
+    import copy
+
+    gates = copy.deepcopy(runs.gates)
+    for f in ("mom", "lv"):
+        gates["G1"][f]["pass"] = ok
+    gates["G3a"]["pass"] = ok
+    for d in gates["G3b"]:
+        gates["G3b"][d]["pass"] = ok
+    train = copy.deepcopy(runs.train)
+    train["g0"]["pass"] = ok
+    return train, gates, {**runs.g4, "pass": ok}
+
+
+def test_verdicts_have_plain_question_and_answer_without_digits(runs, fx_cfg):
+    with_gates = verdicts(runs.train, runs.validation, runs.gates, runs.g4, fx_cfg, variant=runs.variant)
+    no_gates = verdicts(runs.train, runs.validation, None, None, fx_cfg)
+    for v in with_gates + no_gates:
+        assert v["plain_q"] and v["plain_a"], v["key"]
+        assert THAI.search(v["plain_q"]) and THAI.search(v["plain_a"]), v["key"]
+        assert re.search(r"\d", v["plain_q"] + v["plain_a"]) is None, (v["key"], v["plain_a"])
+    assert all("ยังไม่ได้ตัดสิน" in v["plain_a"] for v in no_gates if v["key"] != "G0")
+
+
+def test_plain_answers_follow_the_gate_result(runs, fx_cfg):
+    out = {}
+    for ok in (True, False):
+        train, gates, g4 = _flipped(runs, ok)
+        out[ok] = {v["key"]: v for v in verdicts(train, runs.validation, gates, g4, fx_cfg, variant=runs.variant)}
+    for key in ("G0", "G1_mom", "G1_lv", "G3a", "G3b", "G4"):
+        assert out[True][key]["ok"] is True and out[False][key]["ok"] is False, key
+        assert out[True][key]["plain_q"] == out[False][key]["plain_q"], key
+        assert out[True][key]["plain_a"] != out[False][key]["plain_a"], key
+        assert "ยังไม่ได้ตัดสิน" not in out[True][key]["plain_a"] + out[False][key]["plain_a"], key
+
+
+def test_source_rows_name_the_new_tabs():
+    from src.app_model import MINING_TAB
+
+    assert MINING_TAB == "AI หาสูตรใหม่"
+    rows = source_rows(fixture=False, snapshot_id="s", data_end="d", agent_mock=False, agent_source="x",
+                       holdout_open=False, mining_mock=False)
+    text = json.dumps(rows, ensure_ascii=False)
+    for name in ("ดูทีละเดือน", "ปรับตามตลาดช่วยไหม", "AI ลองเปลี่ยนกฎ", MINING_TAB):
+        assert name in text, name
+    assert "แท็บ 1" not in text and "แท็บ 4" not in text

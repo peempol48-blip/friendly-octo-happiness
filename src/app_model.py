@@ -15,9 +15,11 @@ import pandas as pd
 
 from src.app_text import (  # noqa: F401 - re-exported for app.py and tests
     GLOSSARY,
+    HEADLINE_ROWS,
     MEMBER_COLUMNS,
     METHOD_DESC,
     MINING_TAB,
+    PLAIN_METHOD,
     STATE_DESC,
     column_spec,
     fmt_value,
@@ -169,6 +171,30 @@ def agent_table(variant: dict, parent: dict) -> Table:
                                ("cost drag / yr", f"{who}.methods.{k}.cost_drag_annual"),
                                ("turnover / rebalance", f"{who}.methods.{k}.turnover_per_rebalance"),
                                ("DSR", f"{who}.methods.{k}.dsr.dsr")]) for who in ("parent", "variant")])
+
+
+def headline_table(m: dict) -> Table:
+    """Growth per year, worst fall and Sharpe for the 50/50 mix, the market-state method and the two benchmarks.
+    Rows whose metrics.json prefix is missing are skipped."""
+    cols = (("CAGR", "cagr"), ("max drawdown", "max_dd"), ("Sharpe (ann.)", "sharpe_ann"))
+    rows, basis = [], {}
+    for label, prefix, b in HEADLINE_ROWS:
+        if _num(m, prefix) is None:
+            continue
+        rows.append((label, [(c, f"{prefix}.{k}") for c, k in cols]))
+        basis[label] = b
+    return build_table(m, "headline", "ถ้าลงทุนตามแต่ละวิธี เงินโตปีละเท่าไร", "portfolio", rows, {"basis": basis})
+
+
+BOUGHT_COLUMNS = ["id", "mom", "mom_pct", "in_mom_sleeve", "lv", "lv_pct", "in_lv_sleeve"]
+
+
+def bought_members(members: pd.DataFrame) -> pd.DataFrame:
+    """Members held by either sleeve at T. A missing flag (no score, NaN after the merge) means not bought."""
+    out = members[BOUGHT_COLUMNS].copy()
+    for c in ("in_mom_sleeve", "in_lv_sleeve"):
+        out[c] = out[c].eq(True)
+    return out[out["in_mom_sleeve"] | out["in_lv_sleeve"]].reset_index(drop=True)
 
 
 # ----------------------------------------------------------------------------- E5 mining

@@ -90,3 +90,54 @@ def test_app_renders_exactly_the_model_tables_without_env(app_root, monkeypatch,
     assert BANNER_HANDTRACE in texts
     assert "MOCK AGENT" in texts
     assert any("FIXTURE" in x.value for x in at.info)
+
+
+# ----------------------------------------------------------------------------- newcomer app: headline numbers
+def test_headline_cells_equal_metrics_json(app_root):
+    import re
+
+    from src.app_model import PLAIN_METHOD, column_spec, headline_table
+    from src.runs import load_metrics
+
+    _, tr, va, _ = app_root
+    for run in (tr, va):
+        m = load_metrics(run.run_dir)
+        tb = headline_table(m)
+        assert list(tb.df.columns) == ["portfolio", "CAGR", "max drawdown", "Sharpe (ann.)", "basis"]
+        assert tb.df["portfolio"].iloc[0] == PLAIN_METHOD["static"]
+        assert _check_table(tb, m) == 12
+        for c in tb.df.columns:
+            label, _, help_text = column_spec(c)
+            assert label and re.search(r"[฀-๿]", help_text), c
+
+
+def test_headline_skips_missing_method(app_root):
+    import copy
+
+    from src.app_model import PLAIN_METHOD, headline_table
+    from src.runs import load_metrics
+
+    _, _, va, _ = app_root
+    m = copy.deepcopy(load_metrics(va.run_dir))
+    del m["methods"]["market_only"]
+    tb = headline_table(m)
+    assert len(tb.df) == 3
+    assert tb.df["portfolio"].iloc[0] == PLAIN_METHOD["static"]
+    assert PLAIN_METHOD["market_only"] not in tb.df["portfolio"].tolist()
+    assert _check_table(tb, m) == 9
+
+
+def test_bought_members_treats_nan_as_not_bought():
+    from src.app_model import BOUGHT_COLUMNS, bought_members
+
+    nan = float("nan")
+    members = pd.DataFrame({
+        "id": ["A", "B", "C", "D"], "priced": [True, False, True, True],
+        "mom": [0.3, nan, 0.1, 0.2], "mom_pct": [95.0, nan, 40.0, 50.0], "in_mom_sleeve": [True, nan, False, nan],
+        "lv": [-0.01, nan, -0.005, -0.02], "lv_pct": [30.0, nan, 90.0, 10.0], "in_lv_sleeve": [nan, nan, True, False]})
+    out = bought_members(members)
+    assert out["id"].tolist() == ["A", "C"]
+    assert list(out.columns) == BOUGHT_COLUMNS
+    assert out["in_mom_sleeve"].dtype == bool and out["in_lv_sleeve"].dtype == bool
+    assert out["in_mom_sleeve"].tolist() == [True, False]
+    assert out["in_lv_sleeve"].tolist() == [False, True]
