@@ -66,6 +66,7 @@ def save_candidates(session_dir: Path, rows: list[dict]) -> Path:
 
 def save_series(session_dir: Path, frames: list[pd.DataFrame]) -> Path:
     p = Path(session_dir) / "series.csv"
+    frames = [f for f in frames if len(f)]
     df = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=SERIES_COLS)
     df.reindex(columns=SERIES_COLS).to_csv(p, index=False, lineterminator="\n")
     return p

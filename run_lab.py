@@ -297,6 +297,48 @@ def mine_eval(
     typer.echo(f"ledger: {paths.ledger}")
 
 
+@mine_app.command("run")
+def mine_run(
+    provider: str = typer.Option(None, "--provider",
+                                 help="anthropic (Claude) | openai (GPT) | mock; default: agent.provider in the config"),
+    rounds: int = typer.Option(None, "--rounds", help="rounds this session (default mining.rounds)"),
+    fixture: bool = typer.Option(False, "--fixture"),
+):
+    """Let the AI propose formulas in rounds; each one is scored on train and judged by G5."""
+    if provider is not None and provider not in ("anthropic", "openai", "mock"):
+        _fail(f"unknown --provider {provider!r}: use anthropic, openai or mock")
+    _guard_mining(fixture)
+    import pandas as pd
+
+    from src.checkpoints import load_checks
+    from src.engine import EngineError
+    from src.manifest import utc_now
+    from src.mining.miner import run_mining
+    from src.mining.pipeline import MiningError
+    from src.mining.store import read_session
+
+    started = utc_now()
+    paths, cfg = _ctx(fixture)
+    try:
+        d = run_mining(cfg, paths, load_checks(paths.human_checks), provider=provider, rounds=rounds, log=typer.echo)
+    except (MiningError, EngineError) as e:
+        _fail(str(e))
+    s = json.loads((d / "session.json").read_text(encoding="utf-8"))
+    if s["mock"]:
+        typer.echo(f"MOCK MINER: formulas came from config mining.mock_expressions, not from an LLM ({s['why_mock']})")
+    else:
+        typer.echo(f"formulas proposed by {s['source']}")
+    rows, _ = read_session(d)
+    if rows:
+        _echo_candidates(pd.DataFrame(rows))
+    typer.echo(f"stopped: {s['stopped']}; rounds {s['rounds_done']}; candidates {s['n_candidates']}; "
+               f"G5 passed {s['n_passed']}; LLM cost {s['spent_usd']:.4f} USD")
+    _manifest(d / "run_manifest.json", "mine run" + (" --fixture" if fixture else ""), cfg, cfg.data.snapshot_id,
+              started, outputs={n: d / n for n in ("candidates.csv", "series.csv", "session.json") if (d / n).exists()})
+    typer.echo(f"outputs: {d}  (candidates.csv, series.csv, session.json)")
+    typer.echo(f"ledger: {paths.ledger}")
+
+
 @app.command()
 def holdout(plan: str = typer.Option(..., "--plan", help="holdout_plan.md")):
     """Open the sealed holdout once (human only)."""

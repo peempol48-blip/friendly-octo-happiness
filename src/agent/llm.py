@@ -38,7 +38,9 @@ SYSTEM = (
 
 
 class ProposalError(Exception):
-    pass
+    def __init__(self, msg: str, cost: float = 0.0):
+        super().__init__(msg)
+        self.cost = cost   # USD already spent on the failed request
 
 
 def price(model: str) -> tuple[float, float]:
@@ -48,7 +50,8 @@ def price(model: str) -> tuple[float, float]:
 def strict_schema(s):
     """Structured-output schema: drop keywords outside the supported subset (lengths, $schema, title)."""
     if isinstance(s, dict):
-        return {k: strict_schema(v) for k, v in s.items() if k not in ("$schema", "title", "minLength", "maxLength")}
+        return {k: strict_schema(v) for k, v in s.items()
+                if k not in ("$schema", "title", "minLength", "maxLength", "minItems", "maxItems")}
     if isinstance(s, list):
         return [strict_schema(v) for v in s]
     return s
@@ -94,7 +97,9 @@ class MockAgent:
 
 
 class JSONProposalAgent:
-    """Shared loop: ask for the JSON proposal, validate it, retry up to MAX_RETRIES with the error."""
+    """Shared loop: ask for a JSON object, validate it, retry up to MAX_RETRIES with the error.
+
+    propose() is the agent demo's experiment proposal; the E5 miner calls ask_json() with its own schema."""
 
     provider = "?"
     family = "?"
@@ -112,31 +117,43 @@ class JSONProposalAgent:
     def _default_client(self):
         raise NotImplementedError
 
-    def _ask(self, model: str, messages: list) -> tuple[str, int, int, bool]:
+    def _ask(self, model: str, messages: list, system: str = SYSTEM, schema: dict = PROPOSAL_SCHEMA,
+             name: str = "experiment_proposal") -> tuple[str, int, int, bool]:
         """-> (text, input_tokens, output_tokens, refused)"""
         raise NotImplementedError
 
-    def propose(self, agent_input: dict, cfg) -> tuple[dict, float]:
+    def ask_json(self, cfg, payload: dict, schema: dict, system: str, validate, name: str,
+                 max_usd: float) -> tuple[dict, float]:
+        """Send payload as JSON; return (validate(text), USD cost). Raises ProposalError (with .cost)."""
         model = self.model or cfg.agent.model
         self.model = model
         pin, pout = price(model)
-        messages = [{"role": "user", "content": json.dumps(agent_input, indent=1)}]
+        messages = [{"role": "user", "content": json.dumps(payload, indent=1)}]
         cost, last = 0.0, None
         for _attempt in range(1 + MAX_RETRIES):
-            text, tin, tout, refused = self._ask(model, messages)
+            text, tin, tout, refused = self._ask(model, messages, system=system, schema=schema, name=name)
             cost += (tin * pin + tout * pout) / 1e6
-            if cost > cfg.agent.max_usd_per_call:
-                raise ProposalError(f"LLM cost {cost:.4f} USD exceeds max_usd_per_call")
+            if cost > max_usd:
+                raise ProposalError(f"LLM cost {cost:.4f} USD exceeds the cap of {max_usd:.4f} USD", cost=cost)
             if refused:
-                raise ProposalError(f"the model declined the request ({self.label})")
+                raise ProposalError(f"the model declined the request ({self.label})", cost=cost)
             try:
-                return parse_proposal(text), cost
+                return validate(text), cost
             except ProposalError as e:
                 last = e
                 messages = messages + [{"role": "assistant", "content": text or "(empty)"},
                                        {"role": "user", "content": f"That reply was invalid ({e}). "
                                         "Reply again with only the JSON object."}]
-        raise ProposalError(f"no valid proposal after {MAX_RETRIES} retries: {last}")
+        raise ProposalError(f"no valid reply after {MAX_RETRIES} retries: {last}", cost=cost)
+
+    def propose(self, agent_input: dict, cfg) -> tuple[dict, float]:
+        try:
+            return self.ask_json(cfg, agent_input, PROPOSAL_SCHEMA, SYSTEM, parse_proposal, "experiment_proposal",
+                                 cfg.agent.max_usd_per_call)
+        except ProposalError as e:
+            if "exceeds the cap" in str(e):
+                raise ProposalError(f"{e} (max_usd_per_call)", cost=e.cost) from e
+            raise
 
 
 class AnthropicAgent(JSONProposalAgent):
@@ -151,9 +168,9 @@ class AnthropicAgent(JSONProposalAgent):
 
         return anthropic.Anthropic()
 
-    def _ask(self, model, messages):
-        kw = {"model": model, "max_tokens": MAX_OUTPUT_TOKENS, "system": SYSTEM, "messages": messages,
-              "output_config": {"format": {"type": "json_schema", "schema": strict_schema(PROPOSAL_SCHEMA)}}}
+    def _ask(self, model, messages, system=SYSTEM, schema=PROPOSAL_SCHEMA, name="experiment_proposal"):
+        kw = {"model": model, "max_tokens": MAX_OUTPUT_TOKENS, "system": system, "messages": messages,
+              "output_config": {"format": {"type": "json_schema", "schema": strict_schema(schema)}}}
         if model.startswith(("claude-sonnet-5-5", "claude-opus-5", "claude-fable")):
             kw.update(betas=["server-side-fallback-2026-07-01"], fallbacks="default")
         resp = self.client.beta.messages.create(**kw)

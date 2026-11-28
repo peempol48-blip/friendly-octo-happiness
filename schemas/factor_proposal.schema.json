@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "E5 factor proposal: a list of formulas in the restricted formula language",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["factors"],
+  "properties": {
+    "factors": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["hypothesis", "expression", "rationale"],
+        "properties": {
+          "hypothesis": {"type": "string", "minLength": 10, "maxLength": 400},
+          "expression": {"type": "string", "minLength": 1, "maxLength": 400},
+          "rationale": {"type": "string", "minLength": 10, "maxLength": 400}
+        }
+      }
+    }
+  }
+}

@@ -40,10 +40,10 @@ class OpenAIAgent(JSONProposalAgent):
 
         return OpenAI()
 
-    def _ask(self, model, messages):
+    def _ask(self, model, messages, system=SYSTEM, schema=PROPOSAL_SCHEMA, name="experiment_proposal"):
         resp = self.client.responses.create(
-            model=model, instructions=SYSTEM, input=messages,
-            text=_format("experiment_proposal", PROPOSAL_SCHEMA), max_output_tokens=MAX_OUTPUT_TOKENS)
+            model=model, instructions=system, input=messages,
+            text=_format(name, schema), max_output_tokens=MAX_OUTPUT_TOKENS)
         text, refused = _read(resp)
         u = resp.usage
         return text, int(getattr(u, "input_tokens", 0) or 0), int(getattr(u, "output_tokens", 0) or 0), refused
