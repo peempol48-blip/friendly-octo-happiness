@@ -220,7 +220,7 @@ uv run python run_lab.py mine run --provider anthropic
 - **ทุกสูตรนับเป็นการลอง 1 ครั้งใน ledger** รวมสูตรที่ผิดหรือซ้ำ ยิ่งลองมาก DSR ยิ่งเข้ม สูตรที่เคยผ่านอาจหลุดตอนล็อก shortlist
 - AI เห็นเฉพาะผลรวมช่วง train ของสูตรที่ลองแล้ว ไม่เห็นวันที่ ชื่อหุ้น หรือผล validation / holdout
 - ค่าใช้จ่ายต่อการรันจำกัดด้วย `mining.max_usd_per_session` ใน `config/experiment.yaml` (ค่าเริ่มต้น 5 USD)
-- ผลดูได้ในแอป แท็บ "E5 · ค้นหาปัจจัยใหม่"
+- ผลดูได้ในแอป แท็บ "AI หาสูตรใหม่"
 
 ---
 

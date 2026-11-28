@@ -102,7 +102,7 @@ run_lab.py mine report [--expr ...] [--fixture]
 Real-data mining refuses until `prereg.md` at tag `prereg-v1` contains the section "Addendum E5" (a draft is
 in `prereg.md`; QUESTIONS.md Q8) and `build` has been re-run to add `adj_high`/`adj_low`. Outputs:
 `runs/mining/<session>/`, `runs/mining_confirm/<hash>/`, `runs/mining_reports/<hash>/`; app tab
-"E5 · ค้นหาปัจจัยใหม่".
+"AI หาสูตรใหม่".
 
 ## What each gate means
 
