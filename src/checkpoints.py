@@ -70,3 +70,18 @@ def require_real_data_ready(root) -> None:
         problems.append(f"git tag {PREREG_TAG} does not exist")
     if problems:
         raise CheckpointError("real-data command refused:\n  - " + "\n  - ".join(problems))
+
+
+def require_prereg_section(root, section: str, tag: str = PREREG_TAG) -> None:
+    """E5: real-data mining refuses unless prereg.md *as tagged* contains `section` (the human approves an
+    addendum by committing it and re-tagging prereg-v1; an untagged edit does not count)."""
+    try:
+        r = subprocess.run(["git", "show", f"{tag}:prereg.md"], cwd=Path(root), capture_output=True,
+                           text=True, encoding="utf-8", check=False)
+    except FileNotFoundError as e:
+        raise CheckpointError(f"git is not available: {e}") from e
+    if r.returncode != 0:
+        raise CheckpointError(f"real-data mining refused: prereg.md not found at git tag {tag}")
+    if section not in r.stdout:
+        raise CheckpointError(f"real-data mining refused: prereg.md at tag {tag} has no '{section}' section. "
+                              f"The human must approve the addendum in prereg.md and re-tag {tag}.")

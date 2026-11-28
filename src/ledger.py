@@ -86,3 +86,22 @@ def trials_in_period(path, period: str) -> tuple[int, float]:
     n = int(len(sub))
     v = float(s.var(ddof=1)) if len(s) >= 2 else float("nan")
     return n, v
+
+
+def trials_matching(path, period: str, experiment_type: str) -> tuple[int, float]:
+    """Like trials_in_period, restricted to one experiment_type (E5: N for G5 counts mined_factor rows,
+    including the ones rejected before scoring; V uses the rows that have a Sharpe)."""
+    df = read_ledger(path)
+    if df.empty:
+        return 0, float("nan")
+    sub = df[(df["period"] == period) & (df["experiment_type"] == experiment_type)]
+    s = pd.to_numeric(sub["net_sharpe_m"], errors="coerce").dropna()
+    return int(len(sub)), float(s.var(ddof=1)) if len(s) >= 2 else float("nan")
+
+
+def sharpes_matching(path, period: str, experiment_type: str) -> list[float]:
+    df = read_ledger(path)
+    if df.empty:
+        return []
+    sub = df[(df["period"] == period) & (df["experiment_type"] == experiment_type)]
+    return [float(x) for x in pd.to_numeric(sub["net_sharpe_m"], errors="coerce").dropna()]

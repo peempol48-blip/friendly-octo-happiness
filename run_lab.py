@@ -243,6 +243,60 @@ def agent(
                                                       ("memo.md", "proposal.json", "review.json", "g4.json")})
 
 
+mine_app = typer.Typer(no_args_is_help=True,
+                       help="E5 AI factor mining: formulas in a restricted language, judged by gate G5 on train.")
+app.add_typer(mine_app, name="mine")
+
+
+def _guard_mining(fixture: bool) -> None:
+    """Real-data mining: the usual checkpoints AND an approved `Addendum E5` in prereg.md at tag prereg-v1."""
+    _guard_real(fixture)
+    if fixture:
+        return
+    from src.checkpoints import CheckpointError, require_prereg_section
+    from src.paths import REPO
+
+    try:
+        require_prereg_section(REPO, "Addendum E5")
+    except CheckpointError as e:
+        _fail(str(e) + "\n(use --fixture for the offline synthetic market)")
+
+
+def _echo_candidates(df) -> None:
+    for r in df.to_dict("records"):
+        if r["status"] == "evaluated":
+            verdict = "G5 PASS" if r["g5_pass"] else "G5 FAIL - not met: " + r["g5_reasons"]
+            typer.echo(f"  {r['expr']}  ->  {verdict}")
+        else:
+            typer.echo(f"  {r['expr']}  ->  {r['status']}: {r['reason']}")
+
+
+@mine_app.command("eval")
+def mine_eval(
+    expr: list[str] = typer.Option(..., "--expr", help="a formula, e.g. \"-ts_sum(ret, 21)\"; repeat for more"),
+    fixture: bool = typer.Option(False, "--fixture"),
+):
+    """Evaluate your own formulas on train (each one is a ledger trial)."""
+    _guard_mining(fixture)
+    from src.engine import EngineError
+    from src.manifest import utc_now
+    from src.mining.pipeline import MiningError, evaluate_expressions
+
+    started = utc_now()
+    paths, cfg = _ctx(fixture)
+    items = [{"expr": e, "hypothesis": "", "rationale": "", "source": "human"} for e in expr]
+    try:
+        df = evaluate_expressions(cfg, paths, items, actor="human", log=typer.echo)
+    except (MiningError, EngineError) as e:
+        _fail(str(e))
+    d = df.attrs["session_dir"]
+    _echo_candidates(df)
+    _manifest(d / "run_manifest.json", "mine eval" + (" --fixture" if fixture else ""), cfg, cfg.data.snapshot_id,
+              started, outputs={n: d / n for n in ("candidates.csv", "series.csv", "session.json")})
+    typer.echo(f"outputs: {d}  (candidates.csv, series.csv, session.json)")
+    typer.echo(f"ledger: {paths.ledger}")
+
+
 @app.command()
 def holdout(plan: str = typer.Option(..., "--plan", help="holdout_plan.md")):
     """Open the sealed holdout once (human only)."""

@@ -136,3 +136,23 @@ def explain(report: dict) -> list[str]:
         g = report["G4"]
         lines.append("G4 agent variant: " + ("PASS" if g["pass"] else "FAIL - not met: " + "; ".join(g["reasons"])))
     return lines
+
+
+def g5_gate(cfg, cand: dict, dsr) -> dict:
+    """G5 (E5, mined factor, train): a new signal needs t >= gates.t_new on IC and Q5-Q1, |rank corr| <=
+    mining.max_corr vs MOM, LV and earlier passers (cand["corr"]), the causality check, coverage >=
+    mining.min_coverage and DSR >= gates.dsr_min. Missing values fail closed."""
+    g, m = cfg.gates, cfg.mining
+    t = g.t_new
+    corr = cand.get("corr") or {}
+    corr_ok = bool(corr) and all(math.isfinite(_num(v)) and abs(_num(v)) <= m.max_corr for v in corr.values())
+    return _gate([
+        (_gt(cand["ic"]["mean"], 0), "train: mean IC > 0"),
+        (_ge(cand["ic"]["nw_t"], t), f"train: IC Newey-West t >= {t}"),
+        (_gt(cand["q5_q1"]["mean"], 0), "train: mean Q5-Q1 > 0"),
+        (_ge(cand["q5_q1"]["nw_t"], t), f"train: Q5-Q1 Newey-West t >= {t}"),
+        (corr_ok, f"|rank corr| <= {m.max_corr} vs MOM, LV and earlier passers"),
+        (cand.get("causality") is True, "causality check passed (values at T ignore data after T)"),
+        (_ge(cand.get("coverage"), m.min_coverage), f"coverage >= {m.min_coverage}"),
+        (_ge(dsr, g.dsr_min), f"DSR >= {g.dsr_min}"),
+    ])
