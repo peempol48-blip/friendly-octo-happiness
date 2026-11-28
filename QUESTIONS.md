@@ -122,3 +122,9 @@ log it here, and continue. Each entry: **Ruling** — why — cost if wrong.
   mining refuses until `prereg.md` at tag `prereg-v1` contains it. If you accept it (edit first if you
   want), commit and run `git tag -f prereg-v1`. Re-run `build` once so the panel gains `adj_high`/`adj_low`
   (no download needed).
+- **R24. Real `build` re-run for E5 (2026-11-28).** Re-run from the same snapshot (no download) to add
+  `adj_high`/`adj_low`. Fingerprints before and after: universe, calendar, price status, every earlier
+  panel column, coverage report and summary, ticker-map candidates and quality flags are bit-identical, so the
+  accepted ticker map and coverage still describe this build. The first attempt (output redirected to a file)
+  wrote everything and then crashed printing the Thai coverage banner under Windows cp1252; the CLI now
+  switches stdout/stderr to UTF-8 (`configure_stdio`, test `tests/test_cli_stdio.py`).

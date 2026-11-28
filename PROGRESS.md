@@ -67,6 +67,18 @@ This phase does not block on the hand trace; the app shows its banner until the 
 
 - [x] Agent works with GPT as well as Claude — 2026-11-28: OpenAI Responses API with strict JSON schema; `agent.provider` / `--provider`; tests isolated from the human's checks and keys
 - [x] Thai usage guide `docs/USAGE_TH.md` — 2026-11-28
+- [x] **E5 AI factor mining** (human approved the design and plan, 2026-11-28; plan
+  `docs/superpowers/plans/2026-11-28-llm-factor-mining.md`)
+  - [x] panel `adj_high`/`adj_low`, `mining:` config, planted-reversal fixture — 086bf55
+  - [x] formula DSL (whitelisted `ast`, limits, canonical hash) — 05e8410
+  - [x] point-in-time evaluator + causality check — 21b7a1b
+  - [x] scoring, gate G5, ledger trial per formula, store, `mine eval` — 9369351
+  - [x] AI miner (Claude / GPT / mock), budget, `mine run` — b9050a3
+  - [x] validation confirm once per frozen shortlist, Alphalens report, `mine confirm` / `mine report` — e04cd2d
+  - [x] app tab "E5 · ค้นหาปัจจัยใหม่", Thai docs, prereg Addendum E5 draft — 329d150
+  - [x] verification: fixture end to end, app in the browser, real `build` re-run (old outputs bit-identical,
+        two new columns); CLI prints UTF-8 when output is redirected (Windows cp1252 crash fixed)
+  - [ ] **human:** approve `Addendum E5` in prereg.md and re-tag `prereg-v1` (QUESTIONS Q8); real-data mining refuses until then
 
 ### Extensions (only when the human asks)
 

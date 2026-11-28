@@ -15,6 +15,16 @@ app = typer.Typer(add_completion=False, no_args_is_help=True,
                   help="S&P 500 Factor Lab: Momentum + Low Vol on point-in-time S&P 500 members.")
 
 
+def configure_stdio() -> None:
+    """Print UTF-8 even when stdout/stderr is a file or a pipe. On Windows Python then defaults to cp1252,
+    which cannot encode Thai (the coverage banner, Thai formula names) and crashed `build` after it had
+    written its outputs."""
+    for stream in (sys.stdout, sys.stderr):
+        enc = (getattr(stream, "encoding", "") or "").lower().replace("-", "").replace("_", "")
+        if enc != "utf8" and hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
+
 def _fail(msg: str, code: int = 2) -> None:
     typer.echo(f"ERROR: {msg}", err=True)
     raise typer.Exit(code)
@@ -419,4 +429,5 @@ def holdout(plan: str = typer.Option(..., "--plan", help="holdout_plan.md")):
 
 
 if __name__ == "__main__":
+    configure_stdio()
     sys.exit(app())
