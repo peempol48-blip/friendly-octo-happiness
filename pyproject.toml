@@ -20,6 +20,7 @@ dependencies = [
     "streamlit>=1.35",
     "plotly>=5.20",
     "openai>=1.60",
+    "alphalens-reloaded>=0.5.1",
 ]
 
 [dependency-groups]

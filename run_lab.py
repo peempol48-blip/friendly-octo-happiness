@@ -339,6 +339,67 @@ def mine_run(
     typer.echo(f"ledger: {paths.ledger}")
 
 
+@mine_app.command("confirm")
+def mine_confirm(fixture: bool = typer.Option(False, "--fixture")):
+    """Freeze the G5 shortlist by hash and check it on validation, once per shortlist."""
+    _guard_mining(fixture)
+    from src.engine import EngineError
+    from src.manifest import utc_now
+    from src.mining.confirm import ConfirmRefused, confirm
+    from src.mining.pipeline import MiningError
+
+    started = utc_now()
+    paths, cfg = _ctx(fixture)
+    try:
+        res = confirm(cfg, paths, log=typer.echo)
+    except (ConfirmRefused, MiningError, EngineError) as e:
+        _fail(str(e))
+    for it in res["items"]:
+        typer.echo(f"  {it['expr']}  ->  " + ("CONFIRMED on validation" if it["confirmed"]
+                                              else "NOT CONFIRMED - not met: " + "; ".join(it["reasons"])))
+    d = res["dir"]
+    _manifest(d / "run_manifest.json", "mine confirm" + (" --fixture" if fixture else ""), cfg, cfg.data.snapshot_id,
+              started, outputs={n: d / n for n in ("shortlist.json", "result.json", "series.csv")})
+    typer.echo(f"outputs: {d}  (shortlist.json, result.json, series.csv); ledger: {paths.ledger}")
+
+
+@mine_app.command("report")
+def mine_report(
+    expr: list[str] = typer.Option(None, "--expr", help="formula(s) to report; default: every G5 passer"),
+    fixture: bool = typer.Option(False, "--fixture"),
+):
+    """Alphalens report (train period, no costs) for G5 passers or given formulas. Not a new trial."""
+    _guard_mining(fixture)
+    from src.engine import EngineError
+    from src.manifest import utc_now
+    from src.mining.alphalens_report import export_alphalens
+    from src.mining.dsl import DSLError, ast_hash, parse, validate
+    from src.mining.pipeline import MiningError, prepare
+    from src.mining.store import passed
+
+    started = utc_now()
+    paths, cfg = _ctx(fixture)
+    exprs = list(expr or []) or passed(paths, cfg.data.snapshot_id)["expr"].tolist()
+    if not exprs:
+        _fail("no formula has passed G5 on this snapshot; pass --expr to report a formula anyway")
+    try:
+        nodes = []
+        for e in exprs:
+            n = parse(e)
+            validate(n, cfg.mining)
+            nodes.append((e, n))
+        ctx = prepare(cfg, paths, log=typer.echo)
+    except (DSLError, MiningError, EngineError) as e:
+        _fail(str(e))
+    root = paths.runs / "mining_reports"
+    for e, n in nodes:
+        d = root / ast_hash(n)
+        files = export_alphalens(ctx, n, d)
+        _manifest(d / "run_manifest.json", "mine report" + (" --fixture" if fixture else ""), cfg,
+                  cfg.data.snapshot_id, started, outputs={f.name: f for f in files}, extra={"expr": e})
+        typer.echo(f"  {e}  ->  alphalens report: {d}")
+
+
 @app.command()
 def holdout(plan: str = typer.Option(..., "--plan", help="holdout_plan.md")):
     """Open the sealed holdout once (human only)."""
