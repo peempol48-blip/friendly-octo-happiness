@@ -16,11 +16,13 @@ import pandas as pd
 from src.app_text import (  # noqa: F401 - re-exported for app.py and tests
     GLOSSARY,
     HEADLINE_ROWS,
+    HOW_IT_WORKS,
     MEMBER_COLUMNS,
     METHOD_DESC,
     MINING_TAB,
     PLAIN_METHOD,
     STATE_DESC,
+    WHERE_TO_LOOK,
     column_spec,
     fmt_value,
     source_rows,
@@ -33,6 +35,10 @@ BANNER_COVERAGE = "ข้อสรุปใช้ได้กับหุ้น�
 BANNER_HANDTRACE = "สูตรยังไม่ได้ตรวจด้วยมือ"
 INSUFFICIENT = "ข้อมูลไม่พอ"
 NOT_INVESTABLE = "ตัวเทียบแยกที่มาของผล ลงทุนจริงไม่ได้ (ใช้น้ำหนักเฉลี่ยทั้งช่วงซึ่งต้องรู้อนาคต)"
+BANNER_EXPLAIN = {
+    BANNER_COVERAGE: "ข้อมูลฟรีไม่มีราคาหุ้นหลายตัวที่ถูกถอดออกจากดัชนีไปแล้ว ผลจึงบอกได้เฉพาะหุ้นที่มีราคาให้คำนวณ",
+    BANNER_HANDTRACE: "ตัวเลขผ่านการทดสอบอัตโนมัติแล้ว แต่ยังไม่มีคนคำนวณหุ้นตัวอย่างด้วยมือเทียบกับโปรแกรม",
+}
 
 
 @dataclass

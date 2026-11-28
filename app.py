@@ -14,15 +14,21 @@ import pandas as pd
 import streamlit as st
 
 from src.app_model import (
+    BANNER_EXPLAIN,
     GLOSSARY,
+    HOW_IT_WORKS,
     METHOD_DESC,
     MINING_TAB,
     NOT_INVESTABLE,
+    PLAIN_METHOD,
     STATE_DESC,
+    WHERE_TO_LOOK,
     agent_table,
     banners,
     column_spec,
     factor_tables,
+    fmt_value,
+    headline_table,
     load_context,
     method_tables,
     mining_view,
@@ -68,12 +74,25 @@ def show(table) -> None:
     st.dataframe(table.df, hide_index=True, width="stretch", alt=table.title, column_config=colcfg(table.df.columns))
 
 
-BADGE = {True: ":green-badge[ผ่าน]", False: ":red-badge[ไม่ผ่าน]", None: ":gray-badge[ยังไม่ตัดสิน]"}
+BADGE = {True: ":green-badge[:material/check: ผ่านเกณฑ์]", False: ":red-badge[:material/close: ยังไม่ผ่านเกณฑ์]",
+         None: ":gray-badge[:material/schedule: ยังไม่ตัดสิน]"}
+DETAIL = "ดูตัวเลขละเอียด (สำหรับผู้เชี่ยวชาญ)"
 
 
-def verdict_block(v: dict) -> None:
-    st.markdown(f"{BADGE[v['ok']]} **{v['question']}** {v['answer']}")
-    st.caption(v["evidence"])
+def answer_card(v: dict) -> None:
+    """One gate as a plain question and answer; the numbers behind it stay folded."""
+    with st.container(border=True, height="stretch"):
+        st.markdown(BADGE[v["ok"]])
+        st.markdown(f"**{v['plain_q']}**")
+        st.markdown(v["plain_a"])
+        with st.expander("หลักฐานเป็นตัวเลข"):
+            st.caption(f"{v['answer']}. {v['evidence']}")
+
+
+def answer_cards(keys: list[str]) -> None:
+    with st.grid("auto", min_column_width=260):
+        for k in keys:
+            answer_card(vs[k])
 
 
 def how_to_read(text: str) -> None:
@@ -83,27 +102,29 @@ def how_to_read(text: str) -> None:
 
 # ----------------------------------------------------------------------------- source + banners
 forced = os.environ.get("FACTOR_LAB_APP_SOURCE")
-st.sidebar.markdown("**แหล่งข้อมูล**")
+st.sidebar.markdown("**ข้อมูลที่ใช้**")
 if forced in ("real", "fixture"):
     source = forced
 else:
-    source = st.sidebar.radio("แหล่งข้อมูล", ["real", "fixture"], label_visibility="collapsed", format_func=lambda s: {
-        "real": "ข้อมูลจริง (S&P 500)", "fixture": "ข้อมูลจำลอง (ทดสอบระบบ)"}[s])
+    source = st.sidebar.radio("ข้อมูลที่ใช้", ["real", "fixture"], label_visibility="collapsed", format_func=lambda s: {
+        "real": "ข้อมูลจริง (หุ้น S&P 500)", "fixture": "ข้อมูลจำลอง (ใช้ทดสอบโปรแกรม)"}[s])
 st.sidebar.caption("ข้อมูลจริง = ราคาหุ้นจริงจาก Yahoo Finance; ข้อมูลจำลอง = ตลาดสังเคราะห์ที่ใช้ตรวจว่าโปรแกรมทำงานถูก")
 ctx = load_context(fixture=(source == "fixture"))
+cfg = load_config(ctx.paths.config)
 build_manifest = read_json(ctx.paths.processed / "build_manifest.json") or {}
 
 st.title("S&P 500 Factor Lab")
-st.caption("ทดสอบว่าการเลือกหุ้น S&P 500 ด้วยสัญญาณ Momentum และ Low Vol ได้ผลจริงไหม และการปรับน้ำหนักตามสภาพตลาดช่วยหรือไม่ "
-           "— โค้ดเป็นผู้ตัดสินตามเกณฑ์ที่ประกาศไว้ล่วงหน้า")
+st.markdown("ทดสอบว่า **กฎง่าย ๆ ในการเลือกหุ้น 2 แบบ** คือซื้อหุ้นที่ราคาขึ้นแรง (Momentum) และหุ้นที่ราคาแกว่งน้อย (Low Vol) "
+            "ให้ผลดีกว่าการซื้อหุ้นทุกตัวเท่ากันไหม โดยจำลองการลงทุนย้อนหลังด้วยราคาหุ้น S&P 500 "
+            "แล้วให้โค้ดตัดสินผลตามเกณฑ์ที่ประกาศไว้ก่อนเห็นผล")
 if ctx.fixture:
     st.info("FIXTURE · ข้อมูลจำลอง — ตัวเลขทุกตัวในหน้านี้มาจากตลาดสังเคราะห์สำหรับทดสอบโปรแกรม ไม่ใช่ราคาจริง "
             "และไม่มีความหมายทางการลงทุน")
 else:
-    st.markdown(f":blue-badge[ข้อมูลจริง] snapshot `{build_manifest.get('snapshot_id', '?')}` "
-                f"ราคาถึง {build_manifest.get('snapshot_data_end', '?')} (ข้อมูลตั้งแต่ปี 2019 ถูกปิดผนึกเป็น holdout)")
+    st.caption(f":blue-badge[ข้อมูลจริง] snapshot `{build_manifest.get('snapshot_id', '?')}` "
+               f"ราคาถึง {build_manifest.get('snapshot_data_end', '?')} (ข้อมูลตั้งแต่ปี 2019 ถูกปิดผนึกเป็น holdout)")
 for b in banners(ctx):
-    st.warning(b)
+    st.warning(f"**{b}** — {BANNER_EXPLAIN.get(b, '')}", icon=":material/info:")
 
 if ctx.validation is None or ctx.train is None:
     st.info("ยังไม่มีผล backtest ครบทั้งช่วง train และ validation: รัน `run_lab.py backtest --period train` และ "
@@ -112,59 +133,68 @@ if ctx.validation is None or ctx.train is None:
         st.json(ctx.coverage)
     st.stop()
 
+def _years(p) -> str:
+    return f"{p[0].year}–{p[1].year}"
+
+
 st.sidebar.markdown("**ช่วงเวลาที่ดู**")
 period = st.sidebar.radio("ช่วงเวลา", ["validation", "train"], label_visibility="collapsed", format_func=lambda p: {
-    "validation": "validation — ช่วงยืนยันผล", "train": "train — ช่วงพัฒนา"}[p])
+    "validation": f"ช่วงยืนยันผล {_years(cfg.periods.validation)} (validation)",
+    "train": f"ช่วงพัฒนา {_years(cfg.periods.train)} (train)"}[p])
 m = ctx.validation if period == "validation" else ctx.train
 run_dir: Path = m["_dir"]
-st.sidebar.caption(f"run `{m['run_id']}`  \n{m['period_start']} ถึง {m['period_end']} · {m['n_months']} เดือน · "
-                   f"G0 {'ผ่าน' if m['g0']['pass'] else 'ไม่ผ่าน'}")
-st.sidebar.caption("แท็บภาพรวมสรุปทั้งสองช่วง; แท็บ 1–3 แสดงช่วงที่เลือกที่นี่")
+st.sidebar.caption("ช่วงพัฒนาใช้สร้างและปรับระบบ; ช่วงยืนยันผลใช้ตรวจว่าผลยังอยู่กับข้อมูลที่ไม่ได้ใช้ปรับ. "
+                   "คำตอบในหน้า เริ่มที่นี่ ตัดสินจากทั้งสองช่วง ส่วนตัวเลขและกราฟแสดงช่วงที่เลือกที่นี่")
+st.sidebar.caption(f"run `{m['run_id']}` · {m['n_months']} เดือน")
 
 gates = read_json(ctx.validation["_dir"] / "gates.json")
 variant = read_json(ctx.agent_dir / "metrics.json") if ctx.agent_dir else None
 g4 = read_json(ctx.agent_dir / "g4.json") if ctx.agent_dir else None
 proposal = read_json(ctx.agent_dir / "proposal.json") if ctx.agent_dir else None
-cfg = load_config(ctx.paths.config)
 vs = {v["key"]: v for v in verdicts(ctx.train, ctx.validation, gates, g4, cfg, variant=variant)}
 mv = mining_view(ctx.paths, cfg.data.snapshot_id)
 
-names = ["ภาพรวม", "1 · เลือกเดือน", "2 · อันดับมีความหมายไหม", "3 · สภาพตลาดช่วยไหม", "4 · การทดลองของ Agent",
-         MINING_TAB]
+names = ["เริ่มที่นี่", "ดูทีละเดือน", "กฎเลือกหุ้นได้ผลไหม", "ปรับตามตลาดช่วยไหม", "AI ลองเปลี่ยนกฎ", MINING_TAB]
 if ctx.holdout_dir:
-    names.append("5 · Holdout")
-names.append("คู่มือคำศัพท์")
+    names.append("Holdout")
+names.append("คำศัพท์")
 tabs = st.tabs(names)
 tab = dict(zip(names, tabs, strict=True))
 
-# ----------------------------------------------------------------------------- overview
+# ----------------------------------------------------------------------------- start here (answer first)
 with tabs[0]:
-    st.subheader("ระบบนี้ทำอะไร")
-    st.markdown(
-        "- ทุกสิ้นเดือน ให้คะแนนหุ้นที่เป็นสมาชิก S&P 500 ณ วันนั้นด้วยสองสัญญาณ: **Momentum** "
-        "(ราคาขึ้นแรงช่วง 12 เดือนก่อน) และ **Low Vol** (ราคาแกว่งน้อย)\n"
-        "- ซื้อหุ้นกลุ่มคะแนนสูงสุด 20% ของแต่ละสัญญาณ แล้วผสมสองกลุ่มด้วย 4 วิธี: คงที่ 50/50 "
-        "และอีก 3 วิธีที่ปรับน้ำหนักตามสภาพตลาด\n"
-        "- หักต้นทุนซื้อขายทุกครั้ง แล้วให้ **โค้ดตัดสิน** ผ่านเกณฑ์ G0–G4 ที่ประกาศไว้ล่วงหน้าใน `prereg.md` "
-        "ไม่มีการปรับเกณฑ์หลังเห็นผล\n"
-        "- AI (Claude หรือ GPT) เสนอการทดลองเปลี่ยนกฎได้ 1 ข้อ ผลของการทดลองก็ตัดสินด้วยโค้ดเช่นกัน")
-
-    st.subheader("คำตอบของคำถามวิจัย")
+    st.subheader("คำตอบสั้น ๆ")
+    answer_cards(["G0", "G1_mom", "G1_lv", "G3a", "G3b"])
     st.caption("ไม่ผ่านเกณฑ์ไม่ได้แปลว่าโปรแกรมผิด แต่แปลว่าข้อมูลยังไม่มีหลักฐานพอ ซึ่งเป็นผลการวิจัยอย่างหนึ่ง")
-    for key in ("G0", "G1_mom", "G1_lv", "G3a", "G3b", "G4"):
-        verdict_block(vs[key])
     if gates is None:
         st.info("ยังไม่ได้รัน gates: รัน `run_lab.py gates --latest` เพื่อให้โค้ดตัดสินผล")
 
-    st.subheader("ส่วนไหนใช้ข้อมูลจริง ส่วนไหนจำลอง")
-    rows = source_rows(fixture=ctx.fixture, snapshot_id=build_manifest.get("snapshot_id", "?"),
-                       data_end=build_manifest.get("snapshot_data_end", "?"),
-                       agent_mock=bool(proposal and proposal.get("mock", True)),
-                       agent_source=(proposal or {}).get("source", "ยังไม่มีการทดลอง"),
-                       holdout_open=ctx.holdout_dir is not None,
-                       mining_mock=(bool(mv.mock_sessions) if mv.candidates is not None else None))
-    st.table(pd.DataFrame(rows).rename(columns={"part": "ส่วนของระบบ", "data": "ข้อมูลที่ใช้", "note": "หมายเหตุ"}),
-             alt="ตารางบอกว่าแต่ละส่วนของระบบใช้ข้อมูลจริงหรือข้อมูลจำลอง")
+    st.subheader("ถ้าลงทุนตามแต่ละวิธี เงินโตปีละเท่าไร")
+    head = headline_table(m)
+    with st.grid("auto", min_column_width=200):
+        for _, r in head.df.iterrows():
+            st.metric(r["portfolio"], fmt_value("pct", r["CAGR"]), border=True, height="stretch",
+                      help=f"{r['basis']} · ลดลงหนักสุดจากจุดสูงสุด {fmt_value('pct', r['max drawdown'])} · "
+                           f"Sharpe {fmt_value('num2', r['Sharpe (ann.)'])}")
+    st.caption(f"ผลตอบแทนเฉลี่ยแบบทบต้นต่อปี ช่วง {m['period_start']} ถึง {m['period_end']} "
+               "(วางเมาส์ที่เครื่องหมาย ? เพื่อดูว่าช่วงที่แย่ที่สุดลดลงเท่าไร)")
+    nav_home = pq(run_dir / "portfolio_nav.parquet",
+                  filters=[("cost_bps", "==", float(cfg.costs_bps.base)), ("haircut", "==", "base")])
+    wide_home = nav_home[nav_home["method"].isin(list(PLAIN_METHOD))].pivot(index="date", columns="method", values="nav")
+    wide_home = wide_home[[k for k in PLAIN_METHOD if k in wide_home.columns]].rename(columns=PLAIN_METHOD)
+    st.line_chart(wide_home, x_label="วันที่", y_label="มูลค่าพอร์ต (เริ่มที่ 1)",
+                  alt="มูลค่าพอร์ตของ 4 วิธีที่ลงทุนได้จริง หลังหักค่าซื้อขาย เริ่มที่ 1 ณ ต้นช่วง")
+    st.caption("ทุกเส้นเริ่มที่ 1 ดอลลาร์ ณ ต้นช่วง และหักค่าซื้อขายแล้ว เส้นที่จบสูงกว่าคือวิธีที่เงินโตมากกว่าในช่วงนี้")
+
+    st.subheader("ระบบทำงานอย่างไร")
+    with st.grid("auto", min_column_width=180):
+        for i, (icon, title, text) in enumerate(HOW_IT_WORKS, start=1):
+            with st.container(border=True, height="stretch"):
+                st.markdown(f"{icon} **{i}. {title}**")
+                st.caption(text)
+
+    st.subheader("อยากรู้ต่อ ดูแท็บไหน")
+    st.markdown("\n".join(f"- {q} → แท็บ **{t}**" for q, t in WHERE_TO_LOOK))
 
     st.subheader("ข้อควรระวังก่อนอ่านผล")
     cov = ctx.coverage
@@ -185,7 +215,17 @@ with tabs[0]:
               "AI ที่เสนอการทดลองอาจรู้ประวัติตลาดอยู่แล้ว แม้จะไม่เห็นชื่อหุ้นหรือวันที่"]
     st.markdown("\n".join(f"- {x}" for x in lines))
 
-    with st.expander("ขั้นตอนการทำงานของระบบ"):
+    with st.expander("ส่วนไหนใช้ข้อมูลจริง ส่วนไหนจำลอง"):
+        rows = source_rows(fixture=ctx.fixture, snapshot_id=build_manifest.get("snapshot_id", "?"),
+                           data_end=build_manifest.get("snapshot_data_end", "?"),
+                           agent_mock=bool(proposal and proposal.get("mock", True)),
+                           agent_source=(proposal or {}).get("source", "ยังไม่มีการทดลอง"),
+                           holdout_open=ctx.holdout_dir is not None,
+                           mining_mock=(bool(mv.mock_sessions) if mv.candidates is not None else None))
+        st.table(pd.DataFrame(rows).rename(columns={"part": "ส่วนของระบบ", "data": "ข้อมูลที่ใช้", "note": "หมายเหตุ"}),
+                 alt="ตารางบอกว่าแต่ละส่วนของระบบใช้ข้อมูลจริงหรือข้อมูลจำลอง")
+
+    with st.expander("ขั้นตอนการทำงานของระบบ (คำสั่งที่ใช้รัน)"):
         st.markdown(
             "1. `fetch` ดึงราคาหุ้น ดัชนี ดอกเบี้ย และรายชื่อสมาชิกดัชนีมาเก็บเป็น snapshot\n"
             "2. `build` จัดข้อมูล ตรวจคุณภาพ และปิดผนึกข้อมูลตั้งแต่ปี 2019 (holdout)\n"
@@ -247,8 +287,7 @@ with tabs[1]:
 # ----------------------------------------------------------------------------- 2. ranking
 with tabs[2]:
     st.markdown("**คำถาม:** สัญญาณจัดอันดับหุ้นได้จริงไหม — หุ้นคะแนนสูงให้ผลตอบแทนเดือนถัดไปดีกว่าหุ้นคะแนนต่ำหรือเปล่า")
-    verdict_block(vs["G1_mom"])
-    verdict_block(vs["G1_lv"])
+    answer_cards(["G1_mom", "G1_lv"])
     how_to_read(
         "- **IC เฉลี่ย**: บวก = อันดับถูกทาง; ในงานจริงค่าราว 0.02–0.05 ก็มีประโยชน์แล้ว\n"
         "- **ค่า t**: ประมาณ 2 ขึ้นไปแปลว่าไม่น่าเป็นโชค (เกณฑ์ G1)\n"
@@ -277,8 +316,7 @@ with tabs[2]:
 # ----------------------------------------------------------------------------- 3. methods
 with tabs[3]:
     st.markdown("**คำถาม:** ปรับสัดส่วน Momentum/Low Vol ตามสภาพตลาด ดีกว่าผสมคงที่ 50/50 หลังหักต้นทุนไหม")
-    verdict_block(vs["G3a"])
-    verdict_block(vs["G3b"])
+    answer_cards(["G3a", "G3b"])
     how_to_read(
         "- ทุกวิธีถือหุ้นชุดเดียวกัน (กลุ่ม Q5 ของสองสัญญาณ) ต่างกันแค่สัดส่วนเงินระหว่างสองกลุ่ม\n"
         + "".join(f"- **{k}**: {v}\n" for k, v in METHOD_DESC.items())
@@ -305,7 +343,7 @@ with tabs[3]:
 # ----------------------------------------------------------------------------- 4. agent
 with tabs[4]:
     st.markdown("**คำถาม:** ถ้า AI เสนอให้เปลี่ยนกฎ 1 ข้อ ผลดีขึ้นจริงไหม")
-    verdict_block(vs["G4"])
+    answer_cards(["G4"])
     if ctx.agent_dir is None:
         st.info("ยังไม่มีการทดลอง: รัน `run_lab.py agent` (ใช้ `--provider anthropic` หรือ `--provider openai` สำหรับ AI จริง)")
     else:
@@ -394,7 +432,7 @@ with tab[MINING_TAB]:
 
 # ----------------------------------------------------------------------------- 5. holdout + glossary
 if ctx.holdout_dir:
-    with tab["5 · Holdout"]:
+    with tab["Holdout"]:
         st.markdown((ctx.holdout_dir / "summary.md").read_text(encoding="utf-8"))
 
 with tabs[-1]:

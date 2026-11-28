@@ -141,3 +141,42 @@ def test_bought_members_treats_nan_as_not_bought():
     assert out["in_mom_sleeve"].dtype == bool and out["in_lv_sleeve"].dtype == bool
     assert out["in_mom_sleeve"].tolist() == [True, False]
     assert out["in_lv_sleeve"].tolist() == [False, True]
+
+
+# ----------------------------------------------------------------------------- newcomer app: home tab
+HOME_TABS = ["เริ่มที่นี่", "ดูทีละเดือน", "กฎเลือกหุ้นได้ผลไหม", "ปรับตามตลาดช่วยไหม", "AI ลองเปลี่ยนกฎ"]
+
+
+def _run_app(root, monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
+    monkeypatch.setenv("FACTOR_LAB_FIXTURE_ROOT", str(root))
+    monkeypatch.setenv("FACTOR_LAB_APP_SOURCE", "fixture")
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    at = AppTest.from_file(str(REPO / "app.py"), default_timeout=120).run()
+    assert not at.exception, [e.value for e in at.exception]
+    return at
+
+
+def test_home_tab_answers_first(app_root, monkeypatch, fx_cfg):
+    import json
+
+    from src.app_model import MINING_TAB, fmt_value, headline_table, verdicts
+    from src.runs import load_metrics
+
+    root, tr, va, ag = app_root
+    at = _run_app(root, monkeypatch)
+    assert [t.label for t in at.tabs] == [*HOME_TABS, MINING_TAB, "คำศัพท์"]
+    train, validation, variant = load_metrics(tr.run_dir), load_metrics(va.run_dir), load_metrics(ag.run_dir)
+    gp = va.run_dir / "gates.json"
+    gates = json.loads(gp.read_text(encoding="utf-8")) if gp.exists() else None
+    g4 = json.loads((ag.run_dir / "g4.json").read_text(encoding="utf-8"))
+    shown = " ".join(x.value for x in at.markdown)
+    for v in verdicts(train, validation, gates, g4, fx_cfg, variant=variant):
+        assert v["plain_q"] in shown and v["plain_a"] in shown, v["key"]
+    metric_values = [x.value for x in at.metric]
+    for _, row in headline_table(validation).df.iterrows():
+        assert fmt_value("pct", row["CAGR"]) in metric_values, row["portfolio"]
+    va_years = f"{fx_cfg.periods.validation[0].year}–{fx_cfg.periods.validation[1].year}"
+    assert any(va_years in o for o in at.sidebar.radio[0].options)
+    assert BANNER_HANDTRACE in " ".join(x.value for x in at.warning)
