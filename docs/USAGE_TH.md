@@ -173,6 +173,57 @@ Agent เสนอได้เฉพาะการทดลองในทะ�
 
 ---
 
+## 4.5 ค้นหาปัจจัยใหม่ด้วย AI (ส่วนขยาย E5)
+
+ให้ AI (Claude หรือ GPT) เสนอสูตรปัจจัยใหม่ แล้วให้ระบบคำนวณและตัดสินด้วยเกณฑ์ G5 ที่เข้มกว่าเดิม
+
+**ลองกับตลาดจำลองก่อน (ไม่ต้องมีคีย์):**
+
+```powershell
+uv run python run_lab.py mine run --provider mock --fixture
+```
+
+```powershell
+uv run python run_lab.py mine eval --expr "-ts_sum(ret, 21)" --fixture
+```
+
+```powershell
+uv run python run_lab.py mine confirm --fixture
+```
+
+```powershell
+uv run python run_lab.py mine report --fixture
+```
+
+**ใช้กับข้อมูลจริง** ต้องทำ 2 อย่างก่อน (ระบบจะปฏิเสธจนกว่าจะครบ):
+1. อ่านหัวข้อ "Addendum E5" ใน `prereg.md` แก้ได้ตามต้องการ แล้ว commit และย้าย tag: `git tag -f prereg-v1`
+2. รัน `build` ใหม่หนึ่งครั้งเพื่อเพิ่มคอลัมน์ราคาสูงสุด/ต่ำสุด (ไม่ต้องดาวน์โหลดใหม่)
+
+```powershell
+uv run python run_lab.py build
+```
+
+จากนั้นรันด้วย AI จริง (ต้องเปิด `agent_real_allowed: true` และมีคีย์ใน `.env` แบบเดียวกับข้อ 4):
+
+```powershell
+uv run python run_lab.py mine run --provider anthropic
+```
+
+| คำสั่ง | ทำอะไร |
+|---|---|
+| `mine run --provider anthropic\|openai\|mock [--rounds N]` | ถาม AI เป็นรอบ ๆ รอบละไม่เกิน `mining.per_round` สูตร หยุดเมื่อครบรอบ ครบ `max_candidates` หรือครบงบ `max_usd_per_session` |
+| `mine eval --expr "<สูตร>"` | ทดสอบสูตรที่คุณเขียนเอง (ใส่ `--expr` ซ้ำได้หลายสูตร) |
+| `mine confirm` | ล็อก shortlist ของสูตรที่ผ่าน G5 แล้วทดสอบบน validation **ครั้งเดียว** |
+| `mine report [--expr "<สูตร>"]` | สร้างรายงาน Alphalens (ช่วง train ไม่หักต้นทุน) ไม่นับเป็นการลอง |
+
+สิ่งที่ควรรู้:
+- **ทุกสูตรนับเป็นการลอง 1 ครั้งใน ledger** รวมสูตรที่ผิดหรือซ้ำ ยิ่งลองมาก DSR ยิ่งเข้ม สูตรที่เคยผ่านอาจหลุดตอนล็อก shortlist
+- AI เห็นเฉพาะผลรวมช่วง train ของสูตรที่ลองแล้ว ไม่เห็นวันที่ ชื่อหุ้น หรือผล validation / holdout
+- ค่าใช้จ่ายต่อการรันจำกัดด้วย `mining.max_usd_per_session` ใน `config/experiment.yaml` (ค่าเริ่มต้น 5 USD)
+- ผลดูได้ในแอป แท็บ "E5 · ค้นหาปัจจัยใหม่"
+
+---
+
 ## 5. เปิด Holdout (ทำได้ครั้งเดียว)
 
 ข้อมูลตั้งแต่ปี 2019 ถูกปิดผนึกไว้ ทำขั้นนี้เมื่อพร้อมสรุปงานเท่านั้น
@@ -240,6 +291,9 @@ Gate ไม่ผ่าน = ผลการวิจัย ไม่ใช่�
 | `no valid validation run` | รัน `backtest --period train` และ `--period validation` ก่อน |
 | `proposal rejected ... duplicate` / `budget` | Agent ทดลองกับ run แม่นี้ไปแล้ว (ได้ 1 ครั้งต่อ run แม่) |
 | `MOCK AGENT ... (OPENAI_API_KEY is not set)` | ยังไม่ได้ใส่คีย์ใน `.env` หรือใส่ผิดชื่อ |
+| `prereg.md at tag prereg-v1 has no 'Addendum E5'` | ยังไม่ได้อนุมัติส่วนขยาย E5: ดูข้อ 4.5 |
+| `the processed panel lacks adj_high, adj_low` | รัน `build` ใหม่หนึ่งครั้ง (ไม่ต้องดาวน์โหลด) |
+| `no G5 passer still has DSR >= 0.95` | ลองสูตรเพิ่มแล้ว DSR ของสูตรเดิมเข้มขึ้นจนไม่ผ่าน ยังยืนยันไม่ได้ |
 | `fetch` ได้หุ้นน้อยผิดปกติ | Yahoo จำกัดการดึงข้อมูล รอสักพักแล้วรัน `fetch` ซ้ำ ระบบดึงต่อจากที่ค้างไว้ |
 
 ## 8. ไฟล์สำคัญ
@@ -253,3 +307,4 @@ Gate ไม่ผ่าน = ผลการวิจัย ไม่ใช่�
 | `runs\ledger.csv` | บันทึกทุกการรัน (ห้ามแก้ห้ามลบ) |
 | `runs\<run_id>\metrics.json` | ตัวเลขผลทั้งหมดของแต่ละ run (แอปอ่านจากไฟล์นี้) |
 | `reports\coverage_report.html` | รายงานความครบของข้อมูล |
+| `runs\mining\<session>\candidates.csv` | ทุกสูตรที่ AI หรือคุณลอง พร้อมผล G5 |

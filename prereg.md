@@ -126,3 +126,27 @@ w_MOM is the Momentum sleeve weight; the Low Vol sleeve gets 1 − w_MOM.
 - The app shows only variables the system actually computes.
 
 ---
+
+## Addendum E5 (draft — needs human approval and re-tag)
+
+Extension E5 (AI factor mining) was requested by the human on 2026-11-28 (design:
+`docs/superpowers/specs/2026-11-28-llm-factor-mining-design.md`). It is **not approved** until the human
+commits this section (edited if needed) and moves tag `prereg-v1` to that commit. Until then every
+real-data `run_lab.py mine ...` command refuses; the fixture works.
+
+- **What is tested.** Stock-ranking formulas proposed by an LLM (Claude or GPT) or a mock, written in a
+  restricted formula language, computed point-in-time at each rebalance date T for the members priced at T.
+- **G5 thresholds:** IC > 0 and NW t ≥ `gates.t_new` (3.0); Q5−Q1 > 0 and t ≥ 3.0; |rank corr| ≤ 0.7 vs MOM, LV and earlier G5 passers (same snapshot); causality check passes; coverage ≥ 0.80; DSR ≥ `gates.dsr_min` (0.95) with N = all `mined_factor` ledger rows in train.
+- **DSR / ledger statistic:** monthly Sharpe of (Q5 sleeve net return at 7 bps − EW gross return).
+- **DSL limits:** expression length ≤ 250 chars, tree depth ≤ 6, window ≤ 252, ≤ 3 numeric constants that are not windows.
+- **Fields:** `adj_close adj_open adj_high adj_low volume ret`. Operators: `+ - * /`, unary `-`, `abs log sign delay delta ts_mean ts_std ts_min ts_max ts_sum ts_rank ts_zscore ts_corr rank zscore winsor`. Nothing looks forward.
+- **LLM input:** train-period aggregates only; no dates, tickers, validation or holdout values.
+- **Validation confirm:** once per frozen shortlist (hash); `shortlist_max` from config; results never sent to the LLM.
+  The shortlist is the G5 passers that still have DSR ≥ 0.95 with the number of trials at freeze time, best
+  IC t first. A formula is confirmed when validation mean IC > 0 and mean Q5−Q1 > 0, overall and in each
+  half of validation (`evaluation.subperiods.validation`).
+- **Trials.** Every formula handed to the evaluator is one ledger row (`experiment_type=mined_factor`,
+  period train), including parse errors, limit violations and duplicates; an LLM round with no valid reply is
+  a row `mined_factor_llm_error`. These rows also count in the N of the baseline DSR (stricter, never looser).
+- **Holdout.** E5 never reads the holdout. Taking a mined formula into the holdout is not covered by this
+  addendum and would need its own amendment.

@@ -90,3 +90,35 @@ log it here, and continue. Each entry: **Ruling** — why — cost if wrong.
 - **R16. Which run pair the app and `gates --latest` use (2026-11-28).** The newest validation run that has
   a valid train run with the same config hash. A newer validation run made under a changed config is skipped
   until its train run exists (before, the app showed "no run pair" in that case).
+
+- **R17. E5 ledger statistic and method name (2026-11-28).** A mined formula's ledger row has
+  `method=factor_active` and `net_sharpe_m` = monthly Sharpe of (Q5 sleeve net of 7 bps − EW gross), the
+  statistic the design names for the DSR (the design text said `factor_q5q1`; the plan's name is used because
+  the number is an active return). `gross_sharpe_m` is the same at 0 bps. The EW benchmark is the backtest's
+  (MOM- or LV-eligible members), not a per-formula universe.
+- **R18. E5 coverage and empty strategies.** A month counts only with at least `universe.min_eligible`
+  priced names with finite values that are not all equal; an all-equal cross-section counts as coverage 0
+  (it cannot rank). A formula that never invests gets no Sharpe: its trial counts in N but adds nothing to V.
+- **R19. E5 DSR timing.** At evaluation, N = mined_factor rows so far + 1 and V includes this formula's
+  Sharpe. When the shortlist is frozen, each passer's DSR is recomputed with the N and V of that moment and
+  passers below 0.95 are dropped (later trials raise the bar for earlier passers; least flattering). On the
+  fixture, a mock run that includes a sign-flipped twin (Sharpe about −4) is enough to drop the planted
+  passer, so this rule bites.
+- **R20. E5 confirm halves.** "Same sign in both halves" is read as: mean IC > 0 and mean Q5−Q1 > 0 in
+  each half of validation (stricter than checking one of them).
+- **R21. E5 failed LLM rounds** are ledgered as `mined_factor_llm_error` (period train, status rejected,
+  with the USD spent). They are not formulas, so they do not enter G5's N, but they do enter the baseline
+  DSR's N (all rows of the period). Session budget: a round starts only while spend < `max_usd_per_session`,
+  and one call may spend at most min(`agent.max_usd_per_call`, what is left); a call that goes over is stopped
+  and its cost still counts.
+- **R22. Dependency: alphalens-reloaded 0.5.1.** Its dependency empyrical-reloaded pins `peewee<4`, so uv
+  moved peewee 4.5.3 → 3.17.3. yfinance 1.8 requires only `peewee` (no version) and imports and opens its
+  cache with 3.17.3; research commands never download once `snapshot_id` is set.
+- **R23. Alphalens inputs.** Alphalens gets the lab's own factor values and forward returns (terminated
+  names at their exit value), so its IC equals the lab's IC exactly (tested to 1e-9). Its period label is
+  `21D` (one holding month) because Alphalens needs a timedelta-like label. Quantiles are Alphalens' qcut and
+  can differ slightly from the lab's quintiles on ties. No transaction costs in Alphalens.
+- **Q8. Approve Addendum E5 (please decide).** `prereg.md` has a draft section "Addendum E5". Real-data
+  mining refuses until `prereg.md` at tag `prereg-v1` contains it. If you accept it (edit first if you
+  want), commit and run `git tag -f prereg-v1`. Re-run `build` once so the panel gains `adj_high`/`adj_low`
+  (no download needed).

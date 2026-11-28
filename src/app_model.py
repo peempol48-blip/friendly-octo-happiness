@@ -17,6 +17,7 @@ from src.app_text import (  # noqa: F401 - re-exported for app.py and tests
     GLOSSARY,
     MEMBER_COLUMNS,
     METHOD_DESC,
+    MINING_TAB,
     STATE_DESC,
     column_spec,
     fmt_value,
@@ -168,6 +169,89 @@ def agent_table(variant: dict, parent: dict) -> Table:
                                ("cost drag / yr", f"{who}.methods.{k}.cost_drag_annual"),
                                ("turnover / rebalance", f"{who}.methods.{k}.turnover_per_rebalance"),
                                ("DSR", f"{who}.methods.{k}.dsr.dsr")]) for who in ("parent", "variant")])
+
+
+# ----------------------------------------------------------------------------- E5 mining
+CAND_NUM = ["ic_mean", "ic_t", "q5q1_mean", "q5q1_t", "active_sharpe_m", "dsr", "dsr_n", "coverage", "corr_mom",
+            "corr_lv", "turnover"]
+CONFIRM_NUM = ["ic_mean", "ic_t", "q5q1_mean", "q5q1_t", "active_sharpe_m"]
+HALF_NUM = ["ic_half1", "ic_half2", "q5q1_half1", "q5q1_half2"]
+SESSION_NUM = ["rounds_done", "n_candidates", "n_passed", "spent_usd"]
+
+
+@dataclass
+class MiningView:
+    candidates: Table | None      # every formula tried on this snapshot (train)
+    confirmations: Table | None   # validation confirm results, once per frozen shortlist
+    sessions: Table | None
+    series: pd.DataFrame          # session_id, hash, date, ic, q5_q1 (train) for the charts
+    report_dirs: dict             # hash -> runs/mining_reports/<hash> with Alphalens files
+    mock_sessions: list           # session.json dicts of MOCK MINER sessions
+    choices: list                 # (hash, expr) of evaluated formulas, for the chart selector
+    n_candidates: int
+    n_passed: int
+    spent_usd: float
+
+
+def _cell_table(key: str, title: str, records: list[dict], cols: list[str], num: list[str]) -> Table:
+    """records carry each value plus '_src' (where it was read); numeric cells keep that source per cell."""
+    df = pd.DataFrame([{c: r.get(c) for c in cols} for r in records], columns=cols)
+    for c in num:
+        df[c] = pd.to_numeric(df[c], errors="coerce").astype("float64")
+    src = pd.DataFrame([{c: (f"{r['_src']}#{c}" if c in num else "") for c in cols} for r in records], columns=cols)
+    return Table(key=key, title=title, df=df, paths=src)
+
+
+def mining_view(paths: Paths, snapshot_id) -> MiningView:
+    from src.mining.confirm import load_confirmations
+    from src.mining.store import load_candidates, load_series, mining_dir
+
+    cands = load_candidates(paths, snapshot_id)
+    recs = []
+    for r in cands.to_dict("records"):
+        why = r.get("g5_reasons") if r.get("status") == "evaluated" else r.get("reason")
+        recs.append({**r, "g5_pass": bool(r.get("g5_pass")), "why": why if isinstance(why, str) else "",
+                     "_src": f"mining/{r['session_id']}/candidates.csv@{int(r['idx'])}"})
+    cand_tb = _cell_table("mining_candidates", "สูตรทั้งหมดที่ลองแล้ว (ช่วง train)", recs,
+                          ["expr", "source", "status", "g5_pass", *CAND_NUM, "causality", "why"], CAND_NUM) \
+        if recs else None
+    crecs = []
+    for res in load_confirmations(paths):
+        if str(res.get("snapshot_id")) != str(snapshot_id):
+            continue
+        for k, it in enumerate(res["items"]):
+            ih = it.get("ic_halves") or [None, None]
+            qh = it.get("q5q1_halves") or [None, None]
+            crecs.append({**it, "shortlist": res["hash"], "ic_half1": ih[0], "ic_half2": ih[1],
+                          "q5q1_half1": qh[0], "q5q1_half2": qh[1], "why": "; ".join(it.get("reasons") or []),
+                          "_src": f"mining_confirm/{res['hash']}/result.json@items.{k}"})
+    conf_tb = _cell_table("mining_confirm", "ยืนยันบนช่วง validation (ครั้งเดียวต่อ shortlist)", crecs,
+                          ["shortlist", "expr", "confirmed", *CONFIRM_NUM, *HALF_NUM, "why"], CONFIRM_NUM + HALF_NUM) \
+        if crecs else None
+    srecs = []
+    for f in sorted(mining_dir(paths).glob("*/session.json")):
+        s = _load(f)
+        if str(s.get("snapshot_id")) != str(snapshot_id):
+            continue
+        srecs.append({**s, "source": s.get("source") or "human (mine eval)", "mock": bool(s.get("mock")),
+                      "_src": f"mining/{s['session_id']}/session.json"})
+    sess_tb = _cell_table("mining_sessions", "รอบการค้นหา (session)", srecs,
+                          ["session_id", "source", "mock", *SESSION_NUM, "stopped"], SESSION_NUM) if srecs else None
+    ok = cands[(cands["status"] == "evaluated") & (cands["g5_pass"] == True)] if len(cands) else cands  # noqa: E712
+    hashes = [str(h) for h in cands["hash"].dropna().unique()] if len(cands) else []
+    ev = cands[cands["status"] == "evaluated"].drop_duplicates("hash") if len(cands) else cands
+    series = pd.DataFrame()
+    if len(ev):
+        series = load_series(paths, ev["hash"].tolist()).merge(ev[["session_id", "hash"]], on=["session_id", "hash"])
+    reports = {h: paths.runs / "mining_reports" / h for h in hashes
+               if (paths.runs / "mining_reports" / h / "ic.png").exists()}
+    return MiningView(
+        candidates=cand_tb, confirmations=conf_tb, sessions=sess_tb,
+        series=series, report_dirs=reports, mock_sessions=[s for s in srecs if s["mock"]],
+        choices=list(zip(ev["hash"].astype(str), ev["expr"].astype(str), strict=True)) if len(ev) else [],
+        n_candidates=int(len(cands)),
+        n_passed=int(ok["hash"].nunique()) if len(ok) else 0,
+        spent_usd=float(sum(float(s.get("spent_usd") or 0.0) for s in srecs)))
 
 
 # ----------------------------------------------------------------------------- context

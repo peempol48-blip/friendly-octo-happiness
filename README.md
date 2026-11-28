@@ -85,6 +85,25 @@ unreadable or refused review counts as a veto.
 A Thai step-by-step guide is in [docs/USAGE_TH.md](docs/USAGE_TH.md); what every part and number means, and which
 parts use real or simulated data, is in [docs/EXPLAINER_TH.md](docs/EXPLAINER_TH.md) (also in the app's Overview and glossary tabs).
 
+## AI factor mining (extension E5)
+
+An LLM (Claude or GPT, or a mock) proposes stock-ranking formulas in a restricted, backward-looking formula
+language (`src/mining/dsl.py`); the lab computes each one point-in-time on train and judges it with gate G5.
+Every formula is a ledger trial, so the DSR gets stricter with every try. G5 passers are frozen as a shortlist
+(by hash) and confirmed once on validation; Alphalens reports use the lab's own forward returns.
+
+```
+run_lab.py mine run --provider anthropic|openai|mock [--rounds N] [--fixture]
+run_lab.py mine eval --expr "-ts_sum(ret, 21)" [--fixture]
+run_lab.py mine confirm [--fixture]        # once per frozen shortlist
+run_lab.py mine report [--expr ...] [--fixture]
+```
+
+Real-data mining refuses until `prereg.md` at tag `prereg-v1` contains the section "Addendum E5" (a draft is
+in `prereg.md`; QUESTIONS.md Q8) and `build` has been re-run to add `adj_high`/`adj_low`. Outputs:
+`runs/mining/<session>/`, `runs/mining_confirm/<hash>/`, `runs/mining_reports/<hash>/`; app tab
+"E5 · ค้นหาปัจจัยใหม่".
+
 ## What each gate means
 
 | Gate | Passes when | In plain words |
@@ -94,6 +113,7 @@ parts use real or simulated data, is in [docs/EXPLAINER_TH.md](docs/EXPLAINER_TH
 | G3a state dependence | Momentum Q5−Q1 is higher in Up than in Down trend, one-sided block-bootstrap p < 0.05, with ≥ 24 months and ≥ 3 episodes in each, in train and in validation | Momentum's payoff really depends on the market trend. |
 | G3b timing value (per dynamic method) | train: net Sharpe beats static **and** static_matched with p < 0.10; validation: both differences > 0; DSR ≥ 0.95 in both periods | Moving the weight by state adds value after costs, beyond simply holding more Momentum on average. |
 | G4 agent variant | validation: net Sharpe vs the parent > 0 with p < 0.10; same sign in both halves; DSR ≥ 0.95; memo passes `check_memo`; no reviewer veto | The agent's one rule change helps. The reviewer can only veto. |
+| G5 mined formula (E5, train) | IC > 0 and Q5−Q1 > 0 with Newey–West t ≥ 3; \|rank corr\| ≤ 0.7 vs MOM, LV and earlier passers; causality check; coverage ≥ 80%; DSR ≥ 0.95 over all mined trials | A new formula is a real, new signal and not luck from trying many. Confirmed once on validation. |
 
 A G1–G4 failure is a research result, not an error. The French momentum correlation is shown as a
 diagnostic and never gated.
@@ -129,4 +149,5 @@ diagnostic and never gated.
   or tickers, but this cannot be ruled out.
 - **static_matched is not investable**: it uses the full-period average weight and exists only to
   separate timing skill from simply holding more Momentum.
+- **AI factor mining is multiple testing.** Every formula is counted in the DSR, but an LLM may still know which signals worked historically, and a G5 pass on train is not a conclusion until it is confirmed on validation and the holdout.
 - The literature mapping (`docs/literature_mapping.md`) comes from the Master Spec and has not been supplied.

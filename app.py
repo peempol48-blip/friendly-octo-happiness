@@ -16,6 +16,7 @@ import streamlit as st
 from src.app_model import (
     GLOSSARY,
     METHOD_DESC,
+    MINING_TAB,
     NOT_INVESTABLE,
     STATE_DESC,
     agent_table,
@@ -24,6 +25,7 @@ from src.app_model import (
     factor_tables,
     load_context,
     method_tables,
+    mining_view,
     source_rows,
     verdicts,
 )
@@ -125,12 +127,15 @@ g4 = read_json(ctx.agent_dir / "g4.json") if ctx.agent_dir else None
 proposal = read_json(ctx.agent_dir / "proposal.json") if ctx.agent_dir else None
 cfg = load_config(ctx.paths.config)
 vs = {v["key"]: v for v in verdicts(ctx.train, ctx.validation, gates, g4, cfg, variant=variant)}
+mv = mining_view(ctx.paths, cfg.data.snapshot_id)
 
-names = ["ภาพรวม", "1 · เลือกเดือน", "2 · อันดับมีความหมายไหม", "3 · สภาพตลาดช่วยไหม", "4 · การทดลองของ Agent"]
+names = ["ภาพรวม", "1 · เลือกเดือน", "2 · อันดับมีความหมายไหม", "3 · สภาพตลาดช่วยไหม", "4 · การทดลองของ Agent",
+         MINING_TAB]
 if ctx.holdout_dir:
     names.append("5 · Holdout")
 names.append("คู่มือคำศัพท์")
 tabs = st.tabs(names)
+tab = dict(zip(names, tabs, strict=True))
 
 # ----------------------------------------------------------------------------- overview
 with tabs[0]:
@@ -156,7 +161,8 @@ with tabs[0]:
                        data_end=build_manifest.get("snapshot_data_end", "?"),
                        agent_mock=bool(proposal and proposal.get("mock", True)),
                        agent_source=(proposal or {}).get("source", "ยังไม่มีการทดลอง"),
-                       holdout_open=ctx.holdout_dir is not None)
+                       holdout_open=ctx.holdout_dir is not None,
+                       mining_mock=(bool(mv.mock_sessions) if mv.candidates is not None else None))
     st.table(pd.DataFrame(rows).rename(columns={"part": "ส่วนของระบบ", "data": "ข้อมูลที่ใช้", "note": "หมายเหตุ"}),
              alt="ตารางบอกว่าแต่ละส่วนของระบบใช้ข้อมูลจริงหรือข้อมูลจำลอง")
 
@@ -329,9 +335,66 @@ with tabs[4]:
         with st.expander("memo ฉบับเต็ม"):
             st.markdown((d / "memo.md").read_text(encoding="utf-8"))
 
+# ----------------------------------------------------------------------------- E5. AI factor mining
+with tab[MINING_TAB]:
+    st.markdown("**คำถาม:** ถ้าให้ AI เสนอสูตรปัจจัยใหม่ มีสูตรไหนผ่านเกณฑ์ G5 ที่เข้มกว่าสัญญาณเดิมไหม")
+    if mv.candidates is None:
+        st.markdown(f"{BADGE[None]} **AI หาสูตรใหม่ที่ผ่าน G5 ได้ไหม?** ยังไม่มีการค้นหา")
+    else:
+        st.markdown(f"{BADGE[mv.n_passed > 0]} **AI หาสูตรใหม่ที่ผ่าน G5 ได้ไหม?** "
+                    + (f"ได้ — ผ่าน G5 {mv.n_passed} สูตร จาก {mv.n_candidates} สูตรที่ลอง" if mv.n_passed else
+                       f"ยังไม่ได้ — ลองแล้ว {mv.n_candidates} สูตร ยังไม่มีสูตรไหนผ่าน G5"))
+    if mv.mock_sessions:
+        st.error("MOCK MINER — formulas came from config mining.mock_expressions, not from an LLM. "
+                 "รอบที่ติ๊ก MOCK ใช้สูตรตั้งต้นจาก config ไม่ได้มาจาก AI แต่ค่าสูตรและผลทดสอบคำนวณจริง")
+    how_to_read(
+        "- AI (Claude หรือ GPT) เสนอสูตรในภาษาสูตรจำกัด (DSL) ที่มองย้อนหลังได้อย่างเดียว เช่น `-ts_sum(ret, 21)` "
+        "= ผลตอบแทน 21 วันล่าสุดติดลบ (หุ้นที่เพิ่งตก)\n"
+        "- โค้ดคำนวณสูตรทุกเดือนบนช่วง **train** แล้วตัดสินด้วย **G5**: IC และ Q5 − Q1 ต้องเป็นบวกด้วย t อย่างน้อย 3, "
+        "ไม่ซ้ำกับ Momentum / Low Vol / สูตรที่ผ่านก่อนหน้า (สหสัมพันธ์ไม่เกิน 0.7), ไม่มองอนาคต, ครอบคลุมหุ้น "
+        "อย่างน้อย 80% และ DSR อย่างน้อย 0.95\n"
+        "- **ทุกสูตรที่ลองนับใน ledger** แม้สูตรที่ผิดหรือซ้ำ ยิ่งลองมาก DSR ยิ่งเข้ม กันการลองจนเจอโชค\n"
+        "- AI เห็นแค่ผลรวมช่วง train ของสูตรที่ลองแล้ว ไม่เห็นวันที่ ชื่อหุ้น หรือผลช่วง validation / holdout\n"
+        "- สูตรที่ผ่าน G5 ถูกล็อกเป็น shortlist แล้วทดสอบบน validation **ครั้งเดียว** (ตารางยืนยัน)\n"
+        "- ผ่าน G5 ยังไม่ใช่ข้อสรุปการลงทุน: ต้องผ่านการยืนยันและ holdout ก่อน")
+    if mv.candidates is None:
+        st.info("ยังไม่มีการค้นหา: รัน `run_lab.py mine run --provider mock` (หรือ `anthropic` / `openai`) หรือ "
+                "`run_lab.py mine eval --expr \"-ts_sum(ret, 21)\"`. ข้อมูลจริงต้องให้คุณอนุมัติ Addendum E5 ใน "
+                "prereg.md และ tag prereg-v1 ใหม่ก่อน")
+    else:
+        with st.container(horizontal=True):
+            st.metric("สูตรที่ลองแล้ว", mv.n_candidates, border=True,
+                      help="รวมสูตรที่ถูกปฏิเสธตั้งแต่ตรวจสูตร ทุกสูตรนับใน ledger และทำให้ DSR เข้มขึ้น")
+            st.metric("ผ่าน G5", mv.n_passed, border=True, help="จำนวนสูตร (ไม่ซ้ำ) ที่ผ่านทุกข้อของ G5 บนช่วง train")
+            st.metric("ค่า AI รวม (USD)", f"{mv.spent_usd:.3f}", border=True,
+                      help="ผลรวม spent_usd จาก session.json ทุกรอบ (MOCK = 0)")
+        show(mv.candidates)
+        if mv.confirmations is not None:
+            show(mv.confirmations)
+        else:
+            st.caption("ยังไม่ได้ยืนยันบน validation: รัน `run_lab.py mine confirm` (ทำได้ครั้งเดียวต่อ shortlist)")
+        if mv.choices:
+            expr_of = dict(mv.choices)
+            sel = st.selectbox("ดู IC รายเดือนของสูตร (ช่วง train)", [h for h, _ in mv.choices],
+                               format_func=lambda h: expr_of[h], key="mining_formula")
+            ser = mv.series[mv.series["hash"] == sel][["date", "ic"]]
+            st.bar_chart(ser, x="date", y="ic", x_label="เดือนที่ตัดสินใจ (T)", y_label="Rank IC",
+                         alt=f"กราฟ Rank IC รายเดือนช่วง train ของสูตร {expr_of[sel]}")
+            if sel in mv.report_dirs:
+                d = mv.report_dirs[sel]
+                st.caption("รายงาน Alphalens (ช่วง train, ไม่หักต้นทุน; ใช้ผลตอบแทนล่วงหน้าชุดเดียวกับระบบ)")
+                with st.container(horizontal=True):
+                    st.image(str(d / "ic.png"), alt="Alphalens: Rank IC รายเดือน")
+                    st.image(str(d / "quantile_returns.png"), alt="Alphalens: ผลตอบแทนเฉลี่ยรายกลุ่ม")
+            else:
+                st.caption("สร้างรายงาน Alphalens ของสูตรนี้: `run_lab.py mine report --expr \"...\"`")
+        if mv.sessions is not None:
+            with st.expander("รอบการค้นหา (session) และค่าใช้จ่าย AI"):
+                show(mv.sessions)
+
 # ----------------------------------------------------------------------------- 5. holdout + glossary
 if ctx.holdout_dir:
-    with tabs[5]:
+    with tab["5 · Holdout"]:
         st.markdown((ctx.holdout_dir / "summary.md").read_text(encoding="utf-8"))
 
 with tabs[-1]:
