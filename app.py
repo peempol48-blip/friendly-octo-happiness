@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 
+import altair as alt
 import pandas as pd
 import streamlit as st
 
@@ -25,6 +26,7 @@ from src.app_model import (
     WHERE_TO_LOOK,
     agent_table,
     banners,
+    bought_members,
     column_spec,
     factor_tables,
     fmt_value,
@@ -238,56 +240,79 @@ with tabs[0]:
 
 # ----------------------------------------------------------------------------- 1. month
 with tabs[1]:
-    st.markdown("**คำถาม:** ในเดือนที่เลือก หุ้นแต่ละตัวได้คะแนนเท่าไร และตัวไหนถูกซื้อ")
-    how_to_read(
-        "- เลือกวันสิ้นเดือน (T) ระบบใช้ข้อมูลถึงราคาปิดวันนั้นเท่านั้น แล้วซื้อขายที่ราคาเปิดวันทำการถัดไป\n"
-        "- ตารางแสดงสมาชิก S&P 500 ณ วันนั้นทุกตัว รวมตัวที่ไม่มีราคาพร้อมเหตุผล\n"
-        "- **Momentum (ค่าดิบ)** 0.25 = ราคาขึ้น 25% ใน 12 เดือน (ไม่นับเดือนล่าสุด); **Low Vol (ค่าดิบ)** ยิ่งใกล้ 0 ยิ่งนิ่ง\n"
-        "- **กลุ่ม 1–5**: แบ่งหุ้นเป็น 5 กลุ่มเท่า ๆ กัน กลุ่ม 5 ถูกซื้อเข้าพอร์ตของสัญญาณนั้น\n"
-        "- เลือกหุ้นด้านล่างเพื่อดูราคาที่ใช้คำนวณ ใช้ตรวจสูตรด้วยมือได้\n"
-        "- วางเมาส์บนหัวคอลัมน์เพื่อดูคำอธิบาย")
+    st.markdown("**คำถาม:** เดือนที่เลือก ระบบซื้อหุ้นตัวไหน และเพราะอะไร")
+    st.caption("ทุกวันทำการสุดท้ายของเดือน ระบบให้คะแนนหุ้นด้วยข้อมูลถึงราคาปิดวันนั้นเท่านั้น "
+               "แล้วซื้อขายที่ราคาเปิดวันทำการถัดไป")
     states = pq(run_dir / "market_state.parquet")
     dates = list(states["date"].dt.strftime("%Y-%m-%d"))
-    t_str = st.selectbox("วันตัดสินใจ T (สิ้นเดือน)", dates, index=len(dates) - 1)
+    t_str = st.selectbox("เลือกเดือน (วันทำการสุดท้ายของเดือน)", dates, index=len(dates) - 1)
     t = pd.Timestamp(t_str)
     srow = states[states["date"] == t].iloc[0]
-    st.markdown(f"สภาพตลาด ณ T: **{STATE_DESC.get(srow['state'], srow['state'])}** "
-                f"(ความผันผวน 21 วันอยู่ที่ percentile {srow['vol_pct']:.1f} ของ 3 ปีก่อนหน้า)")
     scores = pq(run_dir / "scores.parquet", filters=[("date", "==", t)])
     uni_p = ctx.paths.processed / "universe.parquet"
     uni = pq(uni_p, filters=[("date", "==", t)]) if uni_p.exists() else pd.DataFrame(columns=["id"])
     members = uni.drop(columns=["date"], errors="ignore").merge(scores.drop(columns=["date", "priced"]), on="id", how="left")
     members["eligible"] = members["mom_eligible"].fillna(False) | members["lv_eligible"].fillna(False)
-    c1, c2, c3 = st.columns(3)
-    c1.markdown(f"สมาชิกดัชนี: **{len(members)}**")
-    c2.markdown(f"ใช้ได้อย่างน้อย 1 สัญญาณ: **{int(members['eligible'].sum())}**")
-    c3.markdown(f"ไม่มีราคา: **{int((~members['priced'].astype(bool)).sum())}**")
-    st.dataframe(members, hide_index=True, width="stretch", column_config=colcfg(members.columns),
-                 alt="สมาชิกดัชนี ณ วันตัดสินใจ พร้อมสถานะราคา คะแนน อันดับ และกลุ่มที่ถูกซื้อ")
-    elig_ids = members.loc[members["eligible"], "id"].tolist()
-    if elig_ids:
-        sym = st.selectbox("ดูรายละเอียดหุ้น", elig_ids)
-        r = members.set_index("id").loc[sym]
-        pdev = ctx.paths.processed / "panel_dev.parquet"
-        if pdev.exists():
-            px_ = pq(pdev, filters=[("id", "==", sym)], columns=["date", "adj_close", "adj_open", "close"])
-            px_ = px_[px_["date"] <= t].sort_values("date").tail(253).reset_index(drop=True)
-            st.markdown(f"ใช้ข้อมูลถึงราคาปิด **{t_str}** และซื้อขายที่ราคาเปิดวันทำการถัดไป")
-            if len(px_) == 253:
-                st.markdown(f"ราคา 21 วันก่อน T = {px_['adj_close'].iloc[-22]:.4f} ({px_['date'].iloc[-22].date()}); "
-                            f"ราคา 252 วันก่อน T = {px_['adj_close'].iloc[0]:.4f} ({px_['date'].iloc[0].date()})")
-            trace = pd.DataFrame([{k: r[k] for k in ("mom", "mom_n", "mom_pct", "mom_q", "in_mom_sleeve",
-                                                     "lv", "lv_n", "lv_pct", "lv_q", "in_lv_sleeve")}])
-            trace["in_mom_sleeve"] = trace["in_mom_sleeve"].astype(bool)
-            trace["in_lv_sleeve"] = trace["in_lv_sleeve"].astype(bool)
-            st.dataframe(trace, hide_index=True, column_config=colcfg(trace.columns), alt=f"สูตรของ {sym} ณ {t_str}")
-            st.line_chart(px_, x="date", y="adj_close", x_label="วันที่", y_label="ราคาปรับปันผลและแตกพาร์",
-                          alt=f"ราคาปรับแล้วของ {sym} ช่วง 253 วันทำการที่ใช้คำนวณ")
+    bought = bought_members(members)
+    with st.grid("auto", min_column_width=180):
+        st.metric("สภาพตลาด", STATE_DESC.get(srow["state"], srow["state"]), border=True, height="stretch",
+                  help=f"ความผันผวน 21 วันอยู่ที่ percentile {srow['vol_pct']:.1f} ของ 3 ปีก่อนหน้า")
+        st.metric("หุ้นในดัชนี", len(members), border=True, height="stretch",
+                  help=f"ไม่มีราคา {int((~members['priced'].astype(bool)).sum())} ตัว (ดูเหตุผลในตัวเลขละเอียด)")
+        st.metric("มีข้อมูลพอให้คะแนน", int(members["eligible"].sum()), border=True, height="stretch",
+                  help="ให้คะแนนได้อย่างน้อย 1 กฎ")
+        st.metric("ถูกซื้อเดือนนี้", len(bought), border=True, height="stretch",
+                  help="อยู่ในกลุ่มคะแนนสูงสุด 20% ของกฎใดกฎหนึ่ง หุ้นตัวเดียวอาจอยู่ทั้งสองกลุ่ม")
+    st.markdown("**หุ้นที่ถูกซื้อเดือนนี้**")
+    st.dataframe(bought, hide_index=True, width="stretch", column_config=colcfg(bought.columns),
+                 alt="หุ้นที่ถูกซื้อ ณ เดือนที่เลือก พร้อมคะแนนของแต่ละกฎและกลุ่มที่ซื้อ")
+    how_to_read(
+        "- **Momentum (ค่าดิบ)** 0.25 = ราคาขึ้น 25% ใน 12 เดือน (ไม่นับเดือนล่าสุด); **Low Vol (ค่าดิบ)** ยิ่งใกล้ 0 ยิ่งนิ่ง\n"
+        "- **อันดับ (percentile)** 100 = คะแนนดีที่สุดในหุ้นที่ให้คะแนนได้เดือนนั้น\n"
+        "- **กลุ่ม 1–5**: แบ่งหุ้นเป็น 5 กลุ่มเท่า ๆ กัน กลุ่ม 5 ถูกซื้อเข้าพอร์ตของกฎนั้น\n"
+        "- ตัวเลขละเอียดด้านล่างมีสมาชิกดัชนีทุกตัว รวมตัวที่ไม่มีราคาพร้อมเหตุผล และใช้ตามรอยการคำนวณหุ้นรายตัวได้\n"
+        "- วางเมาส์บนหัวคอลัมน์เพื่อดูคำอธิบาย")
+    with st.expander(DETAIL):
+        st.markdown("**สมาชิกดัชนีทุกตัว ณ เดือนนี้**")
+        st.dataframe(members, hide_index=True, width="stretch", column_config=colcfg(members.columns),
+                     alt="สมาชิกดัชนี ณ วันตัดสินใจ พร้อมสถานะราคา คะแนน อันดับ และกลุ่มที่ถูกซื้อ")
+        elig_ids = members.loc[members["eligible"], "id"].tolist()
+        if elig_ids:
+            sym = st.selectbox("ตามรอยการคำนวณของหุ้น", elig_ids)
+            r = members.set_index("id").loc[sym]
+            pdev = ctx.paths.processed / "panel_dev.parquet"
+            if pdev.exists():
+                px_ = pq(pdev, filters=[("id", "==", sym)], columns=["date", "adj_close", "adj_open", "close"])
+                px_ = px_[px_["date"] <= t].sort_values("date").tail(253).reset_index(drop=True)
+                st.markdown(f"ใช้ข้อมูลถึงราคาปิด **{t_str}** และซื้อขายที่ราคาเปิดวันทำการถัดไป")
+                if len(px_) == 253:
+                    st.markdown(f"ราคา 21 วันก่อน T = {px_['adj_close'].iloc[-22]:.4f} ({px_['date'].iloc[-22].date()}); "
+                                f"ราคา 252 วันก่อน T = {px_['adj_close'].iloc[0]:.4f} ({px_['date'].iloc[0].date()})")
+                trace = pd.DataFrame([{k: r[k] for k in ("mom", "mom_n", "mom_pct", "mom_q", "in_mom_sleeve",
+                                                         "lv", "lv_n", "lv_pct", "lv_q", "in_lv_sleeve")}])
+                trace["in_mom_sleeve"] = trace["in_mom_sleeve"].astype(bool)
+                trace["in_lv_sleeve"] = trace["in_lv_sleeve"].astype(bool)
+                st.dataframe(trace, hide_index=True, column_config=colcfg(trace.columns), alt=f"สูตรของ {sym} ณ {t_str}")
+                st.line_chart(px_, x="date", y="adj_close", x_label="วันที่", y_label="ราคาปรับปันผลและแตกพาร์",
+                              alt=f"ราคาปรับแล้วของ {sym} ช่วง 253 วันทำการที่ใช้คำนวณ")
 
 # ----------------------------------------------------------------------------- 2. ranking
 with tabs[2]:
-    st.markdown("**คำถาม:** สัญญาณจัดอันดับหุ้นได้จริงไหม — หุ้นคะแนนสูงให้ผลตอบแทนเดือนถัดไปดีกว่าหุ้นคะแนนต่ำหรือเปล่า")
+    st.markdown("**คำถาม:** หุ้นที่ได้คะแนนสูง ให้ผลตอบแทนเดือนถัดไปดีกว่าหุ้นที่ได้คะแนนต่ำไหม")
     answer_cards(["G1_mom", "G1_lv"])
+    ftables = factor_tables(m)
+    quint = next(tb for tb in ftables if tb.key == "quintiles").df
+    q_long = quint.melt(id_vars="factor", value_vars=[f"Q{i}" for i in range(1, 6)], var_name="กลุ่ม",
+                        value_name="ผลตอบแทน").rename(columns={"factor": "กฎ"})
+    st.markdown("**ผลตอบแทนเฉลี่ยต่อเดือนของหุ้นแต่ละกลุ่ม** (Q1 = คะแนนต่ำสุด, Q5 = คะแนนสูงสุด)")
+    st.altair_chart(
+        alt.Chart(q_long).mark_bar().encode(
+            x=alt.X("กลุ่ม:N", title="กลุ่มคะแนน"), xOffset="กฎ:N",
+            y=alt.Y("ผลตอบแทน:Q", title="ผลตอบแทนเฉลี่ยต่อเดือน", axis=alt.Axis(format="%")),
+            color=alt.Color("กฎ:N", title="กฎ"),
+            tooltip=["กฎ:N", "กลุ่ม:N", alt.Tooltip("ผลตอบแทน:Q", format=".2%")]),
+        alt="ผลตอบแทนเฉลี่ยต่อเดือนของหุ้นกลุ่ม Q1 ถึง Q5 ของแต่ละกฎ")
+    st.caption("ถ้ากฎใช้ได้ แท่งควรสูงขึ้นจาก Q1 ไป Q5 และ Q5 ควรสูงกว่า Q1 อย่างชัดเจน")
     how_to_read(
         "- **IC เฉลี่ย**: บวก = อันดับถูกทาง; ในงานจริงค่าราว 0.02–0.05 ก็มีประโยชน์แล้ว\n"
         "- **ค่า t**: ประมาณ 2 ขึ้นไปแปลว่าไม่น่าเป็นโชค (เกณฑ์ G1)\n"
@@ -296,16 +321,17 @@ with tabs[2]:
         "- **ตารางสภาพตลาด**: ข้อมูลไม่พอ = น้อยกว่า 24 เดือนหรือน้อยกว่า 3 ช่วง จึงยังสรุปไม่ได้\n"
         "- ช่องที่ขึ้น **None** = ไม่มีเดือนแบบนั้นในช่วงที่เลือก หรือข้อมูลน้อยเกินจะคำนวณ\n"
         "- **ActiveDD21** ใช้อธิบายเท่านั้น ไม่ได้ใช้กำหนดน้ำหนัก")
-    for tb in factor_tables(m):
-        show(tb)
-    ic = pq(run_dir / "ic_series.parquet")
-    st.markdown("**IC รายเดือน** (แท่งบวก = เดือนนั้นอันดับถูกทาง)")
-    st.bar_chart(ic, x="date", y="ic", color="factor", stack=False, x_label="วันตัดสินใจ", y_label="Rank IC",
-                 alt="Rank IC รายเดือนของ Momentum และ Low Vol ตลอดช่วงที่เลือก")
-    fs = pq(run_dir / "factor_strength.parquet")
-    st.markdown("**ความแรงเทียบกันของสองพอร์ต (RS63) และ ActiveDD21 — 12 เดือนล่าสุด**")
-    st.dataframe(fs.tail(12), hide_index=True, width="stretch", column_config=colcfg(fs.columns),
-                 alt="ความแรงเทียบกันและความเสียหายช่วงแพ้ตลาดของสองพอร์ต 12 รอบล่าสุด")
+    with st.expander(DETAIL):
+        for tb in ftables:
+            show(tb)
+        ic = pq(run_dir / "ic_series.parquet")
+        st.markdown("**IC รายเดือน** (แท่งบวก = เดือนนั้นอันดับถูกทาง)")
+        st.bar_chart(ic, x="date", y="ic", color="factor", stack=False, x_label="วันตัดสินใจ", y_label="Rank IC",
+                     alt="Rank IC รายเดือนของ Momentum และ Low Vol ตลอดช่วงที่เลือก")
+        fs = pq(run_dir / "factor_strength.parquet")
+        st.markdown("**ความแรงเทียบกันของสองพอร์ต (RS63) และ ActiveDD21 — 12 เดือนล่าสุด**")
+        st.dataframe(fs.tail(12), hide_index=True, width="stretch", column_config=colcfg(fs.columns),
+                     alt="ความแรงเทียบกันและความเสียหายช่วงแพ้ตลาดของสองพอร์ต 12 รอบล่าสุด")
     lit = ctx.paths.repo / "docs" / "literature_mapping.md"
     if lit.exists():
         with st.expander("Literature mapping (Shu & Mulvey 2024)"):
@@ -315,8 +341,15 @@ with tabs[2]:
 
 # ----------------------------------------------------------------------------- 3. methods
 with tabs[3]:
-    st.markdown("**คำถาม:** ปรับสัดส่วน Momentum/Low Vol ตามสภาพตลาด ดีกว่าผสมคงที่ 50/50 หลังหักต้นทุนไหม")
+    st.markdown("**คำถาม:** ปรับสัดส่วนเงินระหว่างสองกลุ่มตามสภาพตลาด ดีกว่าแบ่งครึ่งตายตัวไหม หลังหักค่าซื้อขาย")
     answer_cards(["G3a", "G3b"])
+    nav = pq(run_dir / "portfolio_nav.parquet",
+             filters=[("cost_bps", "==", float(cfg.costs_bps.base)), ("haircut", "==", "base")])
+    wide = nav.pivot(index="date", columns="method", values="nav").rename(columns=PLAIN_METHOD)
+    st.markdown("**มูลค่าพอร์ตหลังหักค่าซื้อขาย** (เริ่มที่ 1 ทุกวิธี)")
+    st.line_chart(wide, x_label="วันที่", y_label="มูลค่าพอร์ต",
+                  alt="มูลค่าพอร์ตของทุกวิธีหลังหักต้นทุนในช่วงเวลาเดียวกัน")
+    st.caption(f"เส้น static_matched_*: {NOT_INVESTABLE}")
     how_to_read(
         "- ทุกวิธีถือหุ้นชุดเดียวกัน (กลุ่ม Q5 ของสองสัญญาณ) ต่างกันแค่สัดส่วนเงินระหว่างสองกลุ่ม\n"
         + "".join(f"- **{k}**: {v}\n" for k, v in METHOD_DESC.items())
@@ -325,14 +358,10 @@ with tabs[3]:
         "ไม่ใช่เพราะจับจังหวะเก่ง\n"
         "- **p-value** ต่ำกว่า 0.10 และช่วงเชื่อมั่นไม่คร่อม 0 จึงนับว่าชนะจริง\n"
         "- **ต้นทุนคุ้มทุน** 0 = แพ้การถือหุ้นทุกตัวเท่ากันตั้งแต่ยังไม่หักต้นทุน")
-    st.caption(f"static_matched_*: {NOT_INVESTABLE}")
-    for tb in method_tables(m):
-        show(tb)
-    nav = pq(run_dir / "portfolio_nav.parquet", filters=[("cost_bps", "==", 7.0), ("haircut", "==", "base")])
-    wide = nav.pivot(index="date", columns="method", values="nav")
-    st.markdown("**มูลค่าพอร์ตหลังหักต้นทุน** (เริ่มที่ 1 ทุกวิธี)")
-    st.line_chart(wide, x_label="วันที่", y_label="มูลค่าพอร์ต",
-                  alt="มูลค่าพอร์ตของทุกวิธีหลังหักต้นทุนในช่วงเวลาเดียวกัน")
+    with st.expander(DETAIL):
+        st.caption(f"static_matched_*: {NOT_INVESTABLE}")
+        for tb in method_tables(m):
+            show(tb)
     if gates:
         from src.gates import explain
 
@@ -354,22 +383,23 @@ with tabs[4]:
                      + " ข้อเสนอนี้มาจากค่าตั้งต้น ไม่ได้มาจาก AI แต่ผล backtest ของการทดลองคำนวณจริง")
         else:
             st.info(f"เสนอโดย {proposal.get('source')}; ตรวจ memo โดย {proposal.get('reviewer')}")
+        st.markdown(f"**คำถามของ AI:** {proposal['question']}")
+        st.markdown(f"**สมมติฐาน:** {proposal['hypothesis']}")
         how_to_read(
             "- AI เห็นเฉพาะตารางสรุป (ไม่มีชื่อหุ้น ไม่มีวันที่ ไม่มีข้อมูล holdout) และเลือกได้เฉพาะกฎในทะเบียน\n"
             "- **hold buffer**: ถือหุ้นเดิมต่อตราบที่ยังอยู่ในอันดับบน b% เพื่อลดการซื้อขายและต้นทุน\n"
             "- ตารางเทียบ run แม่ (ก่อน) กับ run ที่เปลี่ยนกฎ (หลัง) บนข้อมูลช่วง validation เดียวกัน\n"
             "- memo ใช้ตัวเลขจาก metrics.json เท่านั้น และผู้ตรวจทำได้แค่ veto ทำให้ผ่านเกณฑ์ไม่ได้")
-        exp = proposal["experiment"]
-        rule = ", ".join(f"{k} = {v:g}" for k, v in exp["params"].items())
-        st.markdown(f"**run แม่:** `{proposal['parent_run_id']}` · **run ทดลอง:** `{variant['run_id']}` · "
-                    f"**กฎที่เปลี่ยน:** `{exp['type']}` ({rule})")
-        st.markdown(f"**คำถามของ AI:** {proposal['question']}")
-        st.markdown(f"**สมมติฐาน:** {proposal['hypothesis']}")
-        show(agent_table(variant, ctx.validation))
-        review = read_json(d / "review.json") or {}
-        st.markdown(f"**ผู้ตรวจ memo:** veto = {review.get('veto')} ({review.get('reason')}) · "
-                    f"**G4:** {'ผ่าน' if g4['pass'] else 'ไม่ผ่าน'}"
-                    + ("" if g4["pass"] else " — ยังไม่ถึงเกณฑ์: " + "; ".join(g4["reasons"])))
+        with st.expander(DETAIL):
+            exp = proposal["experiment"]
+            rule = ", ".join(f"{k} = {v:g}" for k, v in exp["params"].items())
+            st.markdown(f"**run แม่:** `{proposal['parent_run_id']}` · **run ทดลอง:** `{variant['run_id']}` · "
+                        f"**กฎที่เปลี่ยน:** `{exp['type']}` ({rule})")
+            show(agent_table(variant, ctx.validation))
+            review = read_json(d / "review.json") or {}
+            st.markdown(f"**ผู้ตรวจ memo:** veto = {review.get('veto')} ({review.get('reason')}) · "
+                        f"**G4:** {'ผ่าน' if g4['pass'] else 'ไม่ผ่าน'}"
+                        + ("" if g4["pass"] else " — ยังไม่ถึงเกณฑ์: " + "; ".join(g4["reasons"])))
         with st.expander("memo ฉบับเต็ม"):
             st.markdown((d / "memo.md").read_text(encoding="utf-8"))
 
@@ -406,28 +436,29 @@ with tab[MINING_TAB]:
             st.metric("ผ่าน G5", mv.n_passed, border=True, help="จำนวนสูตร (ไม่ซ้ำ) ที่ผ่านทุกข้อของ G5 บนช่วง train")
             st.metric("ค่า AI รวม (USD)", f"{mv.spent_usd:.3f}", border=True,
                       help="ผลรวม spent_usd จาก session.json ทุกรอบ (MOCK = 0)")
-        show(mv.candidates)
-        if mv.confirmations is not None:
-            show(mv.confirmations)
-        else:
-            st.caption("ยังไม่ได้ยืนยันบน validation: รัน `run_lab.py mine confirm` (ทำได้ครั้งเดียวต่อ shortlist)")
-        if mv.choices:
-            expr_of = dict(mv.choices)
-            sel = st.selectbox("ดู IC รายเดือนของสูตร (ช่วง train)", [h for h, _ in mv.choices],
-                               format_func=lambda h: expr_of[h], key="mining_formula")
-            ser = mv.series[mv.series["hash"] == sel][["date", "ic"]]
-            st.bar_chart(ser, x="date", y="ic", x_label="เดือนที่ตัดสินใจ (T)", y_label="Rank IC",
-                         alt=f"กราฟ Rank IC รายเดือนช่วง train ของสูตร {expr_of[sel]}")
-            if sel in mv.report_dirs:
-                d = mv.report_dirs[sel]
-                st.caption("รายงาน Alphalens (ช่วง train, ไม่หักต้นทุน; ใช้ผลตอบแทนล่วงหน้าชุดเดียวกับระบบ)")
-                with st.container(horizontal=True):
-                    st.image(str(d / "ic.png"), alt="Alphalens: Rank IC รายเดือน")
-                    st.image(str(d / "quantile_returns.png"), alt="Alphalens: ผลตอบแทนเฉลี่ยรายกลุ่ม")
+        with st.expander(DETAIL):
+            show(mv.candidates)
+            if mv.confirmations is not None:
+                show(mv.confirmations)
             else:
-                st.caption("สร้างรายงาน Alphalens ของสูตรนี้: `run_lab.py mine report --expr \"...\"`")
-        if mv.sessions is not None:
-            with st.expander("รอบการค้นหา (session) และค่าใช้จ่าย AI"):
+                st.caption("ยังไม่ได้ยืนยันบน validation: รัน `run_lab.py mine confirm` (ทำได้ครั้งเดียวต่อ shortlist)")
+            if mv.choices:
+                expr_of = dict(mv.choices)
+                sel = st.selectbox("ดู IC รายเดือนของสูตร (ช่วง train)", [h for h, _ in mv.choices],
+                                   format_func=lambda h: expr_of[h], key="mining_formula")
+                ser = mv.series[mv.series["hash"] == sel][["date", "ic"]]
+                st.bar_chart(ser, x="date", y="ic", x_label="เดือนที่ตัดสินใจ (T)", y_label="Rank IC",
+                             alt=f"กราฟ Rank IC รายเดือนช่วง train ของสูตร {expr_of[sel]}")
+                if sel in mv.report_dirs:
+                    d = mv.report_dirs[sel]
+                    st.caption("รายงาน Alphalens (ช่วง train, ไม่หักต้นทุน; ใช้ผลตอบแทนล่วงหน้าชุดเดียวกับระบบ)")
+                    with st.container(horizontal=True):
+                        st.image(str(d / "ic.png"), alt="Alphalens: Rank IC รายเดือน")
+                        st.image(str(d / "quantile_returns.png"), alt="Alphalens: ผลตอบแทนเฉลี่ยรายกลุ่ม")
+                else:
+                    st.caption("สร้างรายงาน Alphalens ของสูตรนี้: `run_lab.py mine report --expr \"...\"`")
+            if mv.sessions is not None:
+                st.markdown("**รอบการค้นหา (session) และค่าใช้จ่าย AI**")
                 show(mv.sessions)
 
 # ----------------------------------------------------------------------------- 5. holdout + glossary

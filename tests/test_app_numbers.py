@@ -180,3 +180,13 @@ def test_home_tab_answers_first(app_root, monkeypatch, fx_cfg):
     va_years = f"{fx_cfg.periods.validation[0].year}–{fx_cfg.periods.validation[1].year}"
     assert any(va_years in o for o in at.sidebar.radio[0].options)
     assert BANNER_HANDTRACE in " ".join(x.value for x in at.warning)
+
+
+def test_detail_tables_are_folded_under_expert_expanders(app_root, monkeypatch):
+    from src.app_model import BOUGHT_COLUMNS
+
+    root = app_root[0]
+    at = _run_app(root, monkeypatch)
+    detail = [e for e in at.expander if e.label == "ดูตัวเลขละเอียด (สำหรับผู้เชี่ยวชาญ)"]
+    assert len(detail) >= 4
+    assert any(list(d.value.columns) == BOUGHT_COLUMNS for d in at.dataframe)

@@ -1,0 +1,16 @@
+# Factor Lab theme: calm blue accent, system sans-serif (no remote fonts: the app makes no network calls),
+# light and dark both defined so the viewer keeps the appearance toggle.
+
+[theme]
+font = "sans-serif"
+baseRadius = "8px"
+
+[theme.light]
+primaryColor = "#2563EB"
+linkColor = "#2563EB"
+chartCategoricalColors = ["#2563EB", "#F97316", "#10B981", "#A855F7", "#EF4444", "#0EA5E9", "#64748B", "#EAB308"]
+
+[theme.dark]
+primaryColor = "#60A5FA"
+linkColor = "#60A5FA"
+chartCategoricalColors = ["#60A5FA", "#FB923C", "#34D399", "#C084FC", "#F87171", "#38BDF8", "#94A3B8", "#FACC15"]
