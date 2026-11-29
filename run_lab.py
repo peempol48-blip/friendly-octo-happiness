@@ -253,6 +253,21 @@ def agent(
                                                       ("memo.md", "proposal.json", "review.json", "g4.json")})
 
 
+@app.command()
+def breakdown(fixture: bool = typer.Option(False, "--fixture")):
+    """Write by_year.csv (results per calendar year) for every existing run. Reads run files only; not a trial."""
+    from src.eval.by_year import write_by_year
+    from src.paths import get_paths
+
+    paths = get_paths(fixture)
+    n = 0
+    for d in sorted(paths.runs.glob("*")):
+        if (d / "quintile_returns.parquet").exists() and (d / "ic_series.parquet").exists():
+            write_by_year(d)
+            n += 1
+    typer.echo(f"by_year.csv written for {n} runs under {paths.runs}")
+
+
 mine_app = typer.Typer(no_args_is_help=True,
                        help="E5 AI factor mining: formulas in a restricted language, judged by gate G5 on train.")
 app.add_typer(mine_app, name="mine")

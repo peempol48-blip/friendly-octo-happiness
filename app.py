@@ -27,6 +27,8 @@ from src.app_model import (
     agent_table,
     banners,
     bought_members,
+    by_year_summary,
+    by_year_table,
     column_spec,
     factor_tables,
     fmt_value,
@@ -315,6 +317,23 @@ with tabs[2]:
             tooltip=["กฎ:N", "กลุ่ม:N", alt.Tooltip("ผลตอบแทน:Q", format=".2%")]),
         height=320, alt="ผลตอบแทนเฉลี่ยต่อเดือนของหุ้นกลุ่ม Q1 ถึง Q5 ของแต่ละกฎ")
     st.caption("ถ้ากฎใช้ได้ แท่งควรสูงขึ้นจาก Q1 ไป Q5 และ Q5 ควรสูงกว่า Q1 อย่างชัดเจน")
+    yb = by_year_table(ctx.train["_dir"], ctx.validation["_dir"])
+    if yb is not None:
+        st.markdown("**ผลแต่ละปี** (train และ validation รวมกัน ไม่ขึ้นกับช่วงที่เลือกในแถบข้าง)")
+        yl = yb.df.melt(id_vars=["period", "year"], value_vars=["yr_mom_ic", "yr_lv_ic"], var_name="กฎ",
+                        value_name="IC").replace({"กฎ": {"yr_mom_ic": "Momentum", "yr_lv_ic": "Low Vol"}})
+        st.altair_chart(
+            alt.Chart(yl).mark_bar().encode(
+                x=alt.X("year:O", title="ปี", axis=alt.Axis(labelAngle=0)), xOffset="กฎ:N",
+                y=alt.Y("IC:Q", title="Rank IC เฉลี่ยของปี"), color=alt.Color("กฎ:N", title="กฎ"),
+                tooltip=["period:N", "year:O", "กฎ:N", alt.Tooltip("IC:Q", format=".3f")]),
+            height=280, alt="Rank IC เฉลี่ยรายปีของ Momentum และ Low Vol ช่วง train และ validation")
+        for line in by_year_summary(yb):
+            st.caption(line)
+        st.caption("แท่งที่สลับบวกลบแทบทุกปีแปลว่าสัญญาณไม่สม่ำเสมอ ผลรวมทั้งช่วงจึงขึ้นกับว่าช่วงนั้นมีปีแบบไหนมาก "
+                   "และ train กับ validation มีสภาพตลาดต่างกันมาก (ดูคอลัมน์เดือนขาลง)")
+        with st.expander("ตารางรายปี"):
+            show(yb)
     how_to_read(
         "- **IC เฉลี่ย**: บวก = อันดับถูกทาง; ในงานจริงค่าราว 0.02–0.05 ก็มีประโยชน์แล้ว\n"
         "- **ค่า t**: ประมาณ 2 ขึ้นไปแปลว่าไม่น่าเป็นโชค (เกณฑ์ G1)\n"

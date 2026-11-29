@@ -36,6 +36,7 @@ Real data:
 uv run python run_lab.py fetch            # done: snapshot 20261127-e9c8ef10 is pinned in config/experiment.yaml
 uv run python run_lab.py build            # done: data/processed/, reports/coverage_report.html
 uv run python run_lab.py handtrace --date 2010-12-31 --n 3
+uv run python run_lab.py breakdown        # by_year.csv per run (results per calendar year); reads run files only, not a trial
 # after the human checkpoints below:
 uv run python run_lab.py backtest --period train
 uv run python run_lab.py backtest --period validation

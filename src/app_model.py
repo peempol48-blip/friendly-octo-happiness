@@ -335,3 +335,35 @@ def banners(ctx: AppContext) -> list[str]:
         out.append(BANNER_HANDTRACE)
     return out
 
+
+
+# ----------------------------------------------------------------------------- per year
+BY_YEAR_NUM = ["yr_months", "yr_down", "yr_stress", "yr_ew", "yr_mom_ic", "yr_lv_ic", "yr_mom_q5q1", "yr_lv_q5q1"]
+
+
+def by_year_table(train_dir, validation_dir) -> Table | None:
+    """Train and validation per calendar year, read from each run's by_year.csv (cells keep their source)."""
+    recs = []
+    for period, d in (("train", train_dir), ("validation", validation_dir)):
+        p = Path(d) / "by_year.csv" if d else None
+        if p is None or not p.exists():
+            continue
+        for r in pd.read_csv(p).to_dict("records"):
+            recs.append({**r, "period": period, "year": int(r["year"]),
+                         "_src": f"{period}/by_year.csv@{int(r['year'])}"})
+    if not recs:
+        return None
+    return _cell_table("by_year", "ผลแต่ละปี: train และ validation", recs, ["period", "year", *BY_YEAR_NUM],
+                       BY_YEAR_NUM)
+
+
+def by_year_summary(tb: Table) -> list[str]:
+    """Plain counts read off the table: in how many years each rule ranked stocks the right way."""
+    out = []
+    for period in ("train", "validation"):
+        d = tb.df[tb.df["period"] == period]
+        if len(d):
+            parts = [f"{name} เป็นบวก {int((d[c] > 0).sum())} จาก {len(d)} ปี"
+                     for name, c in (("Momentum", "yr_mom_ic"), ("Low Vol", "yr_lv_ic"))]
+            out.append(f"{period}: IC " + ", ".join(parts) + f"; เดือนขาลงรวม {int(d['yr_down'].sum())} เดือน")
+    return out

@@ -117,6 +117,13 @@ uv run streamlit run app.py
 ในแอปเลือก **Real data** ทุกการรัน backtest ถูกนับเป็น 1 trial ใน `runs\ledger.csv` (ใช้คำนวณ DSR)
 จึงไม่ควรรันซ้ำเล่น ๆ ถ้าจะทดลองแก้โค้ดให้ใช้ `--fixture`
 
+ทุก backtest เขียนไฟล์ `by_year.csv` (ผลแยกรายปี) ให้อัตโนมัติ ถ้าเป็น run เก่าที่ยังไม่มีไฟล์นี้ ให้รัน
+คำสั่งนี้ (อ่านไฟล์ผลเดิมเท่านั้น ไม่นับเป็นการลองใหม่):
+
+```powershell
+uv run python run_lab.py breakdown
+```
+
 ### 3.4 (ไม่บังคับ) ตรวจสูตรด้วยมือ
 
 เปิด `reports\hand_trace\2010-12-31\INSTRUCTIONS.md` ทำตามขั้นตอนใน Excel กับหุ้น 3 ตัว (AAPL, A, GR)
