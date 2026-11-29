@@ -33,14 +33,14 @@ Rulings and ambiguities live in QUESTIONS.md.
 - [x] weights for all methods plus static_matched; execution with costs, cash, haircut and price status — 2026-11-27: costs 0/7/10/20 × haircut base/stress per method
 - [x] tests: future_corruption, eligibility, missing_open, accounting, determinism, states — 2026-11-27
 - [x] `handtrace` export (T = 2010-12-31; 3 ids: highest liquidity, median, one that later terminates), with spreadsheet instructions — 2026-11-27: real export AAPL / A / GR at 2010-12-31 in reports/hand_trace/
-- [ ] real `backtest --period train` passes G0 — blocked: needs prereg_approved, ticker_map_confirmed, coverage_accepted and tag prereg-v1 (human)
+- [x] real `backtest --period train` passes G0 — 2026-11-29 checked: real train runs 20261127T154202_train and 20261128T174602_train both have G0 pass (human set the checkpoints and tagged prereg-v1)
 
 This phase does not block on the hand trace; the app shows its banner until the human verifies.
 
 ### M3 · Evaluation and gates
 
 - [x] §11 metrics + schema; G1, G3a, G3b — 2026-11-27: metrics.json validated by schema; gates fail closed on missing values
-- [ ] real backtests on train and validation; `gates --latest` — blocked on the same human checkpoints; fixture flow verified
+- [x] real backtests on train and validation; `gates --latest` — 2026-11-29: latest pair 20261128T174602_train / 20261128T174618_validation, G0 pass; G1, G3a, G3b fail (research results, see gates.json)
 - [x] app sections 1–3 with the trace view; test app_numbers — 2026-11-27: every metrics-derived cell carries its metrics.json path; AppTest checks the rendered tables
 
 ### M4 · Agent demo
@@ -79,6 +79,23 @@ This phase does not block on the hand trace; the app shows its banner until the 
   - [x] verification: fixture end to end, app in the browser, real `build` re-run (old outputs bit-identical,
         two new columns); CLI prints UTF-8 when output is redirected (Windows cp1252 crash fixed)
   - [ ] **human:** approve `Addendum E5` in prereg.md and re-tag `prereg-v1` (QUESTIONS Q8); real-data mining refuses until then
+
+- [x] Results per calendar year (`by_year.csv`, `run_lab.py breakdown`, yearly IC chart in the app) — 2026-11-29: d9c44ce
+
+### Status check (2026-11-29)
+
+Done by the code: M0–M5, the agent demo, GPT + Claude providers, E5 AI factor mining, per-year results.
+Verified: ruff clean, full pytest green (204), real `gates --latest` runs, the app renders every tab on real
+data with no exception and with the coverage and hand-trace banners.
+
+Left, and only the human can do it:
+- [ ] Q8 / Q7: approve Addendum E5 and the config changes since the tag, commit, `git tag -f prereg-v1`
+- [ ] Q6: review the 11 suspect series in `data/overrides_suggested.csv` (copy chosen rows to `data/overrides.csv`)
+- [ ] `hand_trace_verified`: recompute the 3 stocks in `reports/hand_trace/` (non-blocking; removes the banner)
+- [ ] optional: `agent_real_allowed: true` + an API key to use Claude/GPT instead of the mock
+- [ ] optional: supply `docs/MASTER_SPEC.md` and `docs/literature_mapping.md` (Q1, Q2)
+- [ ] optional, needs a prereg addendum: walk-forward evaluation year by year
+- [ ] last: write `holdout_plan.md`, tag `holdout-ready`, run `run_lab.py holdout` once (STOP M5)
 
 ### Extensions (only when the human asks)
 
