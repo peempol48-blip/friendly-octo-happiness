@@ -104,6 +104,25 @@ in `prereg.md`; QUESTIONS.md Q8) and `build` has been re-run to add `adj_high`/`
 `runs/mining/<session>/`, `runs/mining_confirm/<hash>/`, `runs/mining_reports/<hash>/`; app tab
 "AI หาสูตรใหม่".
 
+## Where the signals come from
+
+Every formula comes from the locked spec (`CLAUDE.md` §2, `prereg.md`), which mirrors the human's Master Spec.
+The lab is **based on** these papers but does **not replicate** them, so its numbers are not comparable one to one.
+
+| Part | Paper | Same as the paper | Different from the paper |
+|---|---|---|---|
+| Momentum | Jegadeesh & Titman (1993) | past winners keep winning | paper: NYSE/AMEX, 3–12 month formation, deciles, long–short; here: 12-1 month return, S&P 500, quintiles, long-only Q5 |
+| Low Vol | Blitz & van Vliet (2007) | low-volatility stocks earn more per unit of risk than expected | paper: 3-year volatility of weekly returns; here: 63-day daily volatility (the project's own choice per the spec). Frazzini & Pedersen (2014) is related but uses beta and is not used |
+| Market state (RQ2) | Daniel & Moskowitz (2016) | momentum crashes after bear markets with high volatility | paper: bear = negative past 24-month market return; here: index below SMA200, stress = 21-day vol percentile ≥ 80 over the prior 756 days |
+| Factor-strength weights | Shu & Mulvey (2024) | weight factors by their own state | the paper's 17-feature table (`docs/literature_mapping.md`) has not been supplied; only RS63 and ActiveDD21 are used |
+| t-stats, DSR | Newey & West (1987); Bailey & López de Prado (2014) | formulas as published | DSR's N counts every ledger trial |
+| French momentum | Ken French data library | diagnostic correlation only | never gated; value-weighted, so a low correlation is expected |
+
+E5 formulas are proposed by the LLM, not taken from papers. The approach follows AlphaAgent (arXiv 2502.16789)
+and QuantaAlpha. The operator set follows the common "101 Formulaic Alphas" (Kakushadze 2016) / Qlib style. The planted
+fixture signal (`-ts_sum(ret, 21)`, short-term reversal) exists only to test that the miner can find a real signal.
+The paper details above are summarised from general knowledge; check the originals before citing them.
+
 ## What each gate means
 
 | Gate | Passes when | In plain words |
