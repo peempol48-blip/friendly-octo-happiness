@@ -122,10 +122,16 @@ first on the fixture, `uv run ruff check . && uv run pytest -q` green, tick, com
 - [x] 13 app: research tab, testability labels, post hoc panel — 2026-11-30: tab "วงจรวิจัยของ Agent" (steps, trace, lessons, report); labels beside G1 and G5 when survivor-only; folded post hoc panel; R28
 - [x] 14 ticker-map suggestions — 2026-11-30: `run_lab.py tickermap suggest` writes `data/ticker_map_suggested.csv` (groups one_to_one / many / no_gain); never writes ticker_map.csv
 - [x] 15 English README, architecture, CI workflow, generated results block — 2026-11-30: README rewritten (results block from `run_lab.py readme-table`), `docs/ARCHITECTURE.md` (2 Mermaid diagrams), `.github/workflows/ci.yml` (not run yet: nothing pushed), Thai docs sections 4.6, 4.7 and the new tab
-- [ ] 16 final verification; one real `research` run if the tag carries the addenda
+- [x] 16 final verification; one real `research` run if the tag carries the addenda — 2026-11-30: ruff clean, 362 passed; `open --mode demo --no-app` from an empty fixture root exits 0 with every research step done or skipped; app checked in the browser on a fresh server (real source: tab shows how to start; fixture source: session, MOCK label, report; no console or server error). **Real `research` run not done:** tag `prereg-v1` (at `64d8295`) carries Addendum E5 only, so the command refuses until H1
+
+Status (2026-11-30): tasks 1–16 are built and verified on the fixture. Still open, and only the human can do
+it: H1 below (then `start_lab.bat research` runs the loop on real data once and `run_lab.py readme-table`
+refreshes the README block), then H2. The CI workflow has never run (nothing is pushed). No screenshot files
+were produced (no tool in the build session writes image files). The real Yahoo fetcher of `forward record` is
+exercised by no test; its first real use is after the holdout is opened.
 
 Human steps:
-- [ ] **H1 (once, any time before task 16):** read `prereg.md` Addendum E5 (revised), E6 and E7; edit if wanted;
+- [ ] **H1 (once, before the first real `research` run):** read `prereg.md` Addendum E5 (revised), E6 and E7; edit if wanted;
   commit; `git tag -f prereg-v1` (QUESTIONS Q7–Q10). Optional: API key in `.env` + `agent_real_allowed: true`
   (otherwise the mock roles run); rows in `data/ticker_map.csv` / `data/overrides.csv`; yes or no to trying the
   free WIKI Prices archive (plan task 17).
