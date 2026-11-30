@@ -156,3 +156,16 @@ def g5_gate(cfg, cand: dict, dsr) -> dict:
         (_ge(cand.get("coverage"), m.min_coverage), f"coverage >= {m.min_coverage}"),
         (_ge(dsr, g.dsr_min), f"DSR >= {g.dsr_min}"),
     ])
+
+
+def wf_gate(cfg, res: dict) -> dict:
+    """WF (E6.1): the walk-forward choice beats static out of sample. Passes when the mean monthly difference
+    is > 0, its one-sided block-bootstrap p is < gates.p_timing, and the mean is > 0 in both halves of the
+    test years. Missing values fail closed."""
+    g = cfg.gates
+    halves = res.get("halves") or []
+    return _gate([
+        (_gt(res.get("mean_diff"), 0), "walk-forward: mean difference vs static > 0"),
+        (_lt(res.get("p_one_sided"), g.p_timing), f"walk-forward: p < {g.p_timing}"),
+        (len(halves) == 2 and all(_gt(h, 0) for h in halves), "mean difference > 0 in both halves of the test years"),
+    ])

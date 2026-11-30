@@ -376,6 +376,51 @@ def open_lab(
         _launch("real", port, no_app)
 
 
+def _guard_sections(fixture: bool, sections: tuple[str, ...]) -> None:
+    """Real data: the usual checkpoints AND every named addendum in prereg.md at tag prereg-v1."""
+    _guard_real(fixture)
+    if fixture:
+        return
+    from src.checkpoints import CheckpointError, require_prereg_sections
+    from src.paths import REPO
+
+    try:
+        require_prereg_sections(REPO, sections)
+    except CheckpointError as e:
+        _fail(str(e) + "\n(use --fixture for the offline synthetic market)")
+
+
+@app.command()
+def walkforward(fixture: bool = typer.Option(False, "--fixture")):
+    """E6.1: each year pick the weighting method with the best net Sharpe so far, hold it next year; gate WF.
+    Reads the latest run pair's monthly returns; one ledger row per pair, a second call adds nothing."""
+    _guard_sections(fixture, ("Addendum E6",))
+    from src.eval.walkforward import walk_forward
+    from src.manifest import utc_now
+    from src.runs import RunLookupError, latest_pair
+
+    started = utc_now()
+    paths, cfg = _ctx(fixture)
+    try:
+        tr, va = latest_pair(paths)
+    except RunLookupError as e:
+        _fail(str(e))
+    res = walk_forward(cfg, paths, tr, va)
+    for y in res["test_years"]:
+        typer.echo(f"  {y}: {res['chosen'][y]}")
+    g = res["gate"]
+    typer.echo("WF walk-forward choice beats static: " + ("PASS" if g["pass"] else "FAIL - not met: "
+                                                          + "; ".join(g["reasons"])))
+    d = res["dir"]
+    if res["reused"]:
+        typer.echo("(stored result of this run pair; nothing new was written)")
+    else:
+        _manifest(d / "run_manifest.json", "walkforward" + (" --fixture" if fixture else ""), cfg,
+                  cfg.data.snapshot_id, started, outputs={"result.json": d / "result.json"},
+                  extra={"train_run_id": tr["run_id"], "validation_run_id": va["run_id"]})
+    typer.echo(f"outputs: {d}  (result.json); ledger: {paths.ledger}")
+
+
 @app.command()
 def breakdown(fixture: bool = typer.Option(False, "--fixture")):
     """Backfill by_year.csv, w_mom.parquet and stock_returns.parquet for existing runs (the files the app's
