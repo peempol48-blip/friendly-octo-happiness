@@ -101,6 +101,37 @@ Left, and only the human can do it:
   formulas, extra reporting; QUESTIONS Q9) and re-tag; the code is built after approval
 - [ ] last: write `holdout_plan.md`, tag `holdout-ready`, run `run_lab.py holdout` once (STOP M5)
 
+### E7 · Factor Research Agent (human approved the design and plan, 2026-11-30)
+
+Design `docs/superpowers/specs/2026-11-30-factor-research-agent-design.md`, plan
+`docs/superpowers/plans/2026-11-30-factor-research-agent.md`. Loop rule: take the first unticked task, tests
+first on the fixture, `uv run ruff check . && uv run pytest -q` green, tick, commit `[E7] <task>`, continue.
+
+- [x] 1 prereg addendum drafts (E5 revised, E7), this section, `require_prereg_sections` — 2026-11-30: drafts in prereg.md (E5 unit rule, E7.1–E7.5), QUESTIONS Q10; guard names every missing section
+- [ ] 2 config `research:`; unitless mock formulas
+- [ ] 3 DSL unit rule (price and volume levels only inside same-stock ratios)
+- [ ] 4 restatement invariance check
+- [ ] 5 survivorship diagnostics and the "not testable" label
+- [ ] 6 post hoc diagnostics, E6.3 reporting, baseline reuse
+- [ ] 7 E6.1 walk-forward method choice, gate WF
+- [ ] 8 E6.2 placebo controls, gate G5p
+- [ ] 9 research roles: critic, analyst, family direction
+- [ ] 10 research loop: step machine, resume, `research` command, launcher mode
+- [ ] 11 research report rendered from result files
+- [ ] 12 forward test: `forward record | score`
+- [ ] 13 app: research tab, testability labels, post hoc panel
+- [ ] 14 ticker-map suggestions
+- [ ] 15 English README, architecture, CI workflow, generated results block
+- [ ] 16 final verification; one real `research` run if the tag carries the addenda
+
+Human steps:
+- [ ] **H1 (once, any time before task 16):** read `prereg.md` Addendum E5 (revised), E6 and E7; edit if wanted;
+  commit; `git tag -f prereg-v1` (QUESTIONS Q7–Q10). Optional: API key in `.env` + `agent_real_allowed: true`
+  (otherwise the mock roles run); rows in `data/ticker_map.csv` / `data/overrides.csv`; yes or no to trying the
+  free WIKI Prices archive (plan task 17).
+- [ ] **H2 (after task 16):** `holdout_plan.md`, `git tag holdout-ready`, run the holdout once; then
+  `run_lab.py forward record` monthly; push to GitHub and choose a license.
+
 ### Extensions (only when the human asks)
 
 - **E1** Fama–MacBeth with controls (BETA252, REV21, LADV63) via `linearmodels` with a kernel covariance; spanning regression on FF5 + Mom; placebo signals.

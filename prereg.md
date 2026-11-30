@@ -140,6 +140,16 @@ real-data `run_lab.py mine ...` command refuses; the fixture works.
 - **DSR / ledger statistic:** monthly Sharpe of (Q5 sleeve net return at 7 bps − EW gross return).
 - **DSL limits:** expression length ≤ 250 chars, tree depth ≤ 6, window ≤ 252, ≤ 3 numeric constants that are not windows.
 - **Fields:** `adj_close adj_open adj_high adj_low volume ret`. Operators: `+ - * /`, unary `-`, `abs log sign delay delta ts_mean ts_std ts_min ts_max ts_sum ts_rank ts_zscore ts_corr rank zscore winsor`. Nothing looks forward.
+- **Unit rule (added 2026-11-30, before any real-data mining run; see Addendum E7.2).** Prices and volume in the
+  panel are back-adjusted as of the download date, so a price or volume *level* dated T already contains every
+  split and dividend after T. A formula may therefore use levels only inside a same-stock ratio. Units: price
+  fields (1,0), `volume` (0,1), `ret` and constants (0,0). `+`/`-` need equal units; `*` adds and `/` subtracts
+  them; `delay delta ts_mean ts_min ts_max ts_sum ts_std abs` and unary `-` keep the unit; `ts_rank ts_zscore
+  ts_corr sign` are unitless for any input; `log rank zscore winsor` accept only unitless input; the whole formula
+  must be unitless. A formula that breaks the rule is rejected at parsing and still counts as a trial.
+- **Causality check, extended.** Besides "values at T do not change when data after T is scrambled", the check
+  requires restatement invariance: values at T do not change when each stock's whole price history and whole
+  volume history are rescaled by per-stock constants.
 - **LLM input:** train-period aggregates only; no dates, tickers, validation or holdout values.
 - **Validation confirm:** once per frozen shortlist (hash); `shortlist_max` from config; results never sent to the LLM.
   The shortlist is the G5 passers that still have DSR ≥ 0.95 with the number of trials at freeze time, best
@@ -207,3 +217,71 @@ they are. E6 only **adds** tests and reports. The holdout is never read.
   gate itself still fails, as §2.8 says.
 - **DSR by family.** Next to each DSR used by a gate (N = all ledger trials in the period, unchanged), report
   a diagnostic DSR with N = trials of the same family only (baseline methods; agent variants; mined formulas).
+
+## Addendum E7 (draft — needs human approval and re-tag)
+
+Requested by the human on 2026-11-30 (design: `docs/superpowers/specs/2026-11-30-factor-research-agent-design.md`):
+turn the lab into a Factor Research Agent that runs end to end on free data. It is **not approved** until the
+human commits this section (edited if needed) and moves tag `prereg-v1` to that commit; until then the new
+real-data commands (`research`, `walkforward`, `mine placebo`, `forward`) refuse and only the fixture works.
+Nothing in §2 changes. Gates G0–G5, their thresholds and the verdicts already obtained stay as they are.
+The baseline results of 2026-11-27 to 2026-11-30 had been seen when this was written, so everything in E7.4 is
+a diagnostic, never a gate.
+
+### E7.1 Survivorship diagnostics and the "not testable" label (reporting only)
+
+- **Why.** The free price source has no history for most companies that left the index. A long–short
+  Q5−Q1 on such data is biased, and the bias points against both Momentum and Low Vol (the missing names are
+  mostly distressed or acquired). A gate result on such data must say so.
+- **Exit coverage.** An *exit* is a member at a universe month-end that is not a member at the next universe
+  month-end (dates ≤ 2018-12-31 only). `exit_coverage` = exits that have a price at their last member
+  month-end / all exits. Reported for the whole development window and for train and validation separately,
+  with the number of terminated names, the yearly return gap between the equal-weight universe and SPY, and
+  whether the stress haircut changes any reported number.
+- **Label.** When `exit_coverage` < **0.80** (`research.exit_coverage_min`), the app, the research report and
+  the README write "not testable on this data: prices of names that left the index are missing; the bias runs
+  against Q5−Q1" beside the results of G1 and G5. The gates still pass or fail exactly as §2.8 says.
+
+### E7.2 Unit rule of the formula language
+
+As written in Addendum E5 ("Unit rule" and "Causality check, extended"). No formula had been evaluated on real
+data when the rule was added.
+
+### E7.3 Research loop (`run_lab.py research`)
+
+- **Steps, fixed order:** data check → baseline (re-used when config hash and snapshot are unchanged) →
+  mining rounds → placebo controls (E6.2) → validation confirm, once per frozen shortlist (E5) → walk-forward
+  (E6.1) → report. A finished step is never run again in the same session; a resumed session adds no trial for
+  finished work.
+- **Roles.** Proposer (E5 miner; also names an idea family), critic, analyst. Each can be Claude, GPT or a mock.
+  Every role sees train-period aggregates only: no dates, tickers, prices, validation or holdout values.
+- **Critic.** May only veto, and only before evaluation. A vetoed formula is never computed on data, so it is
+  recorded in the session trace and is **not** a ledger trial. Every formula handed to the evaluator is a trial
+  exactly as in Addendum E5. An unreadable critic reply vetoes nothing.
+- **Analyst.** Writes one short lesson per round from that round's train aggregates; lessons are passed to the
+  proposer in later rounds.
+- **Direction.** The next round's idea family is chosen by a fixed rule: a family whose last
+  `research.family_rest_after` (2) rounds produced no G5 pass and no near miss is rested; among the others the
+  least-tried family is next. A *near miss* fails exactly one G5 check.
+- **Budgets.** `mining.per_round`, `mining.max_candidates`, `mining.max_usd_per_session`,
+  `agent.max_usd_per_call` and `research.rounds` (3).
+- **Trials.** Unchanged from E5 and E6: N for G5 = all `mined_factor` rows in train.
+
+### E7.4 Diagnostics added after the baseline results were seen (reported, never gated)
+
+Each is stored with `post_hoc: true` and shown with the label "added after the result was seen".
+
+- Probabilistic Sharpe ratio of (dynamic method − static) monthly net excess returns, next to the DSR that G3b uses.
+- The monthly Sharpe that the DSR ≥ 0.95 leg requires in each period, next to the equal-weight universe's Sharpe.
+- Number of distinct trials (unique config hash × experiment × parameters × method) next to N as §2.8 defines it.
+- `open --mode baseline` re-uses the latest valid run pair when config hash and snapshot are unchanged, so
+  repeated clicks no longer add trials; `--force` runs a new pair.
+
+### E7.5 Forward test (`run_lab.py forward record | score`)
+
+- Allowed on real data only after `holdout/.lock` exists (the human has opened the holdout once), because the
+  signals of the current month need prices from the holdout years.
+- `record` writes the month's target portfolios (Momentum Q5, Low Vol Q5, static 0.50, and each formula
+  confirmed under E5) for the current index members, once per month, never overwritten, with a hash, to an
+  append-only forward ledger. `score` measures their realised return against the equal-weight members and SPY.
+- Forward results enter no gate and no DSR. They are reported with the number of months observed.

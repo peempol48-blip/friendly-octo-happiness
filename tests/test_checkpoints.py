@@ -67,3 +67,28 @@ def test_create_human_checks_never_overwrites(tmp_path):
     p.write_text(yaml.safe_dump(dict(DEFAULT_CHECKS, prereg_approved=True)), encoding="utf-8")
     create_human_checks(p)
     assert load_checks(p)["prereg_approved"] is True
+
+
+def test_require_prereg_sections_names_every_missing_one(tmp_path):
+    from src.checkpoints import require_prereg_sections
+
+    root = _repo(tmp_path)
+    wanted = ("Addendum E5", "Addendum E6", "Addendum E7")
+    (root / "prereg.md").write_text("# prereg\n\n## Addendum E5 (draft)\n", encoding="utf-8")
+    _git(root, "add", ".")
+    _git(root, "commit", "-q", "-m", "e5")
+    _git(root, "tag", "prereg-v1")
+    with pytest.raises(CheckpointError) as e:
+        require_prereg_sections(root, wanted)
+    assert "Addendum E6" in str(e.value) and "Addendum E7" in str(e.value)
+    assert "Addendum E5" not in str(e.value)
+
+    # an edit that is committed but not tagged does not count
+    (root / "prereg.md").write_text("# prereg\n\n## Addendum E5\n## Addendum E6\n## Addendum E7\n", encoding="utf-8")
+    _git(root, "add", ".")
+    _git(root, "commit", "-q", "-m", "all")
+    with pytest.raises(CheckpointError):
+        require_prereg_sections(root, wanted)
+
+    _git(root, "tag", "-f", "prereg-v1")
+    assert require_prereg_sections(root, wanted) is None

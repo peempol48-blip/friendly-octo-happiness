@@ -85,3 +85,18 @@ def require_prereg_section(root, section: str, tag: str = PREREG_TAG) -> None:
     if section not in r.stdout:
         raise CheckpointError(f"real-data mining refused: prereg.md at tag {tag} has no '{section}' section. "
                               f"The human must approve the addendum in prereg.md and re-tag {tag}.")
+
+
+def require_prereg_sections(root, sections: tuple[str, ...], tag: str = PREREG_TAG) -> None:
+    """Refuse unless prereg.md as tagged contains every named section; the error names all missing ones."""
+    try:
+        r = subprocess.run(["git", "show", f"{tag}:prereg.md"], cwd=Path(root), capture_output=True,
+                           text=True, encoding="utf-8", check=False)
+    except FileNotFoundError as e:
+        raise CheckpointError(f"git is not available: {e}") from e
+    if r.returncode != 0:
+        raise CheckpointError(f"real-data command refused: prereg.md not found at git tag {tag}")
+    missing = [s for s in sections if s not in r.stdout]
+    if missing:
+        raise CheckpointError(f"real-data command refused: prereg.md at tag {tag} lacks: {', '.join(missing)}. "
+                              f"The human must approve the addendum in prereg.md and re-tag {tag}.")

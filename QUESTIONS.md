@@ -135,3 +135,10 @@ log it here, and continue. Each entry: **Ruling** — why — cost if wrong.
   value or existing gate changes. Ideas taken from the human's references (purged walk-forward CV; a noise
   control feature). Nothing is built yet: once approved and re-tagged (together with Q7 and Q8 if wanted:
   `git tag -f prereg-v1`), the code is written test-first on the fixture.
+- **Q10. Approve Addendum E7 and the revised Addendum E5 (please decide; 2026-11-30).** Drafts in `prereg.md`.
+  E5 gains a unit rule for the formula language (price and volume levels are back-adjusted as of the download
+  date, so a level dated T contains later splits and dividends; levels are allowed only inside a same-stock
+  ratio) and a restatement-invariance check. E7 adds: survivorship diagnostics with a "not testable on this
+  data" label (threshold `exit_coverage` < 0.80, reporting only), the research loop and its roles, diagnostics
+  labelled "added after the result was seen", and the forward test. No §2 value and no existing gate or verdict
+  changes. One tag move covers Q7, Q8, Q9 and Q10: commit, then `git tag -f prereg-v1`.
