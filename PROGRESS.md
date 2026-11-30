@@ -82,6 +82,9 @@ This phase does not block on the hand trace; the app shows its banner until the 
 
 - [x] Results per calendar year (`by_year.csv`, `run_lab.py breakdown`, yearly IC chart in the app) — 2026-11-29: d9c44ce
 
+- [x] One entry point `start_lab.bat` (view / demo / baseline) and the one-stock month path in the app — 2026-11-30:
+  32660cf; real baseline 20261130T093905_train / 20261130T093929_validation (G0 pass); AAPL 2010-12-31 checked
+
 ### Status check (2026-11-29)
 
 Done by the code: M0–M5, the agent demo, GPT + Claude providers, E5 AI factor mining, per-year results.
