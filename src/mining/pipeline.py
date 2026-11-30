@@ -93,7 +93,7 @@ def evaluate_expressions(cfg, paths, items: list[dict], actor: str, log=print, s
         row = {"session_id": sid, "idx": len(rows), "created_utc": utc_now(), "snapshot_id": snapshot,
                "period": "train", "actor": actor, "source": item.get("source", actor), "round": item.get("round"),
                "expr": expr, "hypothesis": item.get("hypothesis", ""), "rationale": item.get("rationale", ""),
-               "llm_cost_usd": item.get("llm_cost_usd"), "g5_pass": False, "g5_reasons": ""}
+               "llm_cost_usd": item.get("llm_cost_usd"), "family": item.get("family", ""), "g5_pass": False, "g5_reasons": ""}
         h, sc, ledger_status, sharpe_net, sharpe_gross, n_months = None, None, "rejected", None, None, None
         try:
             node = parse(expr)

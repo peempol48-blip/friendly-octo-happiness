@@ -163,3 +163,11 @@ log it here, and continue. Each entry: **Ruling** — why — cost if wrong.
   at the tag. The two test fixtures that call `confirm()` directly now run the placebo first (setup only).
   The calibration test of the placebo uses iid values in place of a formula (a matched null) because the
   fixture market has planted effects; it was checked to fail when the 95th percentile is replaced by the median.
+- **R27. E7.3 roles (2026-11-30).** (a) The idea family of a formula is the *focus family* the loop gave its
+  round, not a field the LLM fills in: the E5 proposal schema stays as it is (strict structured output needs
+  every property required, and E5 replies have no family). (b) Critic and analyst use the provider's cheaper
+  reviewer model. (c) A critic reply that cannot be read vetoes nothing, so every formula is evaluated and
+  counted (the stricter outcome). (d) A lesson may not contain a date, a year or a ticker-like token and is at
+  most 600 characters; a lesson that breaks this is replaced by a sentence built from the round's counts.
+  (e) The mock critic vetoes only an exact duplicate (same canonical form) of a formula already tried or
+  repeated in the batch; a formula that does not parse is left to the evaluator, which rejects and ledgers it.

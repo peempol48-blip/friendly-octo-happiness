@@ -145,7 +145,8 @@ def _r(x, nd: int = 3):
     return round(v, nd) if math.isfinite(v) else None
 
 
-def build_miner_input(hist: pd.DataFrame, cfg) -> dict:
+def build_miner_input(hist: pd.DataFrame, cfg, focus_family: str | None = None, lessons: str = "",
+                      near_misses=()) -> dict:
     """The miner's whole view: language, limits, base factors, acceptance rule, train aggregates of tried formulas."""
     m, g = cfg.mining, cfg.gates
     tried = []
@@ -183,6 +184,12 @@ def build_miner_input(hist: pd.DataFrame, cfg) -> dict:
                        "min_coverage": m.min_coverage, "dsr_min": g.dsr_min,
                        "note": "the deflated Sharpe counts every formula tried, so each extra try raises the bar"},
         "tried": tried,
+        **({"focus_family": focus_family,
+            "focus_note": "explore this idea family in this round; the families are " + ", ".join(cfg.research.families)}
+           if focus_family else {}),
+        **({"lessons": lessons} if lessons else {}),
+        **({"near_misses": list(near_misses),
+            "near_miss_note": "these failed exactly one check and may be worth one refinement"} if near_misses else {}),
     }
 
 

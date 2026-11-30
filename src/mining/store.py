@@ -15,7 +15,7 @@ import pandas as pd
 from src.manifest import utc_now, write_json
 
 CANDIDATE_COLS = [
-    "session_id", "idx", "created_utc", "snapshot_id", "period", "actor", "source", "round",
+    "session_id", "idx", "created_utc", "snapshot_id", "period", "actor", "source", "round", "family",
     "expr", "canonical", "hash", "hypothesis", "rationale", "status", "reason",
     "length", "depth", "n_consts", "max_window", "history",
     "ic_mean", "ic_t", "icir", "ic_n", "q5q1_mean", "q5q1_t", "q5q1_n", "q1", "q2", "q3", "q4", "q5",
@@ -25,7 +25,7 @@ CANDIDATE_COLS = [
 ]
 SERIES_COLS = ["session_id", "hash", "date", "n", "coverage", "ic", "q5_q1", "active", "active_gross"]
 _STR = {c: str for c in ("session_id", "snapshot_id", "period", "actor", "source", "expr", "canonical", "hash",
-                         "hypothesis", "rationale", "status", "reason", "g5_reasons")}
+                         "hypothesis", "rationale", "status", "reason", "g5_reasons", "family")}
 
 
 def mining_dir(paths) -> Path:

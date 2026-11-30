@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "E7 analyst lesson: one short lesson from a round of the factor search",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "lesson"
+  ],
+  "properties": {
+    "lesson": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    }
+  }
+}
