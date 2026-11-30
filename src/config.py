@@ -190,6 +190,16 @@ class MiningCfg(_Strict):
     mock_expressions: tuple[str, ...]
 
 
+class ResearchCfg(_Strict):
+    rounds: int
+    families: tuple[str, ...]
+    family_rest_after: int
+    exit_coverage_min: float
+    wf_min_selection_years: int
+    placebo_permutations: int
+    random_formulas: int
+
+
 class Config(_Strict):
     version: int
     seed: int
@@ -207,6 +217,7 @@ class Config(_Strict):
     gates: GatesCfg
     agent: AgentCfg
     mining: MiningCfg
+    research: ResearchCfg
 
     @field_validator("version")
     @classmethod

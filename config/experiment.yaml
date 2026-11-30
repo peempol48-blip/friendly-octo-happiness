@@ -63,6 +63,14 @@ mining:                          # Extension E5 (AI factor mining); thresholds a
   max_window: 252
   max_consts: 3
   causality_checks: 3
-  mock_expressions: ["-ts_sum(ret, 21)", "-ts_std(ret, 21) / ts_std(ret, 252)", "rank(volume) - rank(ts_mean(volume, 63))",
+  mock_expressions: ["-ts_sum(ret, 21)", "-ts_std(ret, 21) / ts_std(ret, 252)", "volume / ts_mean(volume, 63)",
                      "(adj_close - ts_min(adj_low, 252)) / (ts_max(adj_high, 252) - ts_min(adj_low, 252))",
                      "-ts_corr(ret, volume, 63)"]
+research:                        # Extension E7 (Factor Research Agent); see prereg Addendum E7
+  rounds: 3
+  families: [reversal, trend, volatility, liquidity, range, other]
+  family_rest_after: 2
+  exit_coverage_min: 0.80
+  wf_min_selection_years: 5
+  placebo_permutations: 200
+  random_formulas: 50

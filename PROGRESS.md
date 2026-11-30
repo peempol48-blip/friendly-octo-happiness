@@ -108,7 +108,7 @@ Design `docs/superpowers/specs/2026-11-30-factor-research-agent-design.md`, plan
 first on the fixture, `uv run ruff check . && uv run pytest -q` green, tick, commit `[E7] <task>`, continue.
 
 - [x] 1 prereg addendum drafts (E5 revised, E7), this section, `require_prereg_sections` — 2026-11-30: drafts in prereg.md (E5 unit rule, E7.1–E7.5), QUESTIONS Q10; guard names every missing section
-- [ ] 2 config `research:`; unitless mock formulas
+- [x] 2 config `research:`; unitless mock formulas — 2026-11-30: `ResearchCfg` (7 keys); config hash changes, so the next real baseline is a new pair
 - [ ] 3 DSL unit rule (price and volume levels only inside same-stock ratios)
 - [ ] 4 restatement invariance check
 - [ ] 5 survivorship diagnostics and the "not testable" label

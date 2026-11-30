@@ -68,3 +68,30 @@ def test_mining_config_loads():
     assert m.causality_checks == 3 and m.shortlist_max >= 1 and m.mock_expressions
     fx = load_config(ROOT / "config" / "fixture.yaml")
     assert "-ts_sum(ret, 21)" in fx.mining.mock_expressions
+
+
+def test_research_config_loads():
+    r = load_config(ROOT / "config" / "experiment.yaml").research
+    assert (r.rounds, r.family_rest_after, r.exit_coverage_min, r.wf_min_selection_years) == (3, 2, 0.80, 5)
+    assert (r.placebo_permutations, r.random_formulas) == (200, 50)
+    assert r.families == ("reversal", "trend", "volatility", "liquidity", "range", "other")
+    fx = load_config(ROOT / "config" / "fixture.yaml").research
+    assert (fx.rounds, fx.wf_min_selection_years, fx.placebo_permutations, fx.random_formulas) == (2, 1, 50, 10)
+    assert fx.families == r.families and fx.exit_coverage_min == 0.80
+
+
+def test_research_unknown_key_is_an_error(tmp_path):
+    raw = yaml.safe_load((ROOT / "config" / "experiment.yaml").read_text(encoding="utf-8"))
+    raw["research"]["surprise"] = 1
+    p = tmp_path / "bad.yaml"
+    p.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    with pytest.raises(ConfigError, match="surprise"):
+        load_config(p)
+
+
+def test_mock_formulas_follow_the_unit_rule_except_the_planted_reject():
+    real = load_config(ROOT / "config" / "experiment.yaml").mining.mock_expressions
+    assert "rank(volume) - rank(ts_mean(volume, 63))" not in real
+    assert "volume / ts_mean(volume, 63)" in real
+    fx = load_config(ROOT / "config" / "fixture.yaml").mining.mock_expressions
+    assert "rank(adj_close)" in fx and "ts_std(volume, 10)" not in fx and "delta(volume, 5)" not in fx
