@@ -39,7 +39,7 @@ def confirm_dir(paths) -> Path:
 
 
 def freeze_shortlist(paths, cfg, snapshot_id: str) -> dict:
-    p = passed(paths, snapshot_id)
+    p = passed(paths, snapshot_id, cfg.mining)
     if p.empty:
         raise MiningError("no formula has passed G5 on this snapshot; nothing to confirm")
     n = trials_matching(paths.ledger, "train", EXPERIMENT)[0]

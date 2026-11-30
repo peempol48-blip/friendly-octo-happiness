@@ -42,16 +42,18 @@ def test_planted_signal_passes_g5(planted, fx_cfg):
 
 
 def test_noise_formulas_rarely_pass(fx_built, fx_cfg):
-    noise = ["ts_std(volume, 10)", "rank(adj_close)", "delta(volume, 5)", "ts_rank(adj_high, 20)",
-             "-ts_corr(ret, volume, 63)", "ts_mean(volume, 21)", "adj_high / adj_low", "ts_max(ret, 10)",
-             "-ts_min(ret, 10)", "log(volume)"]
+    # unitless versions of the earlier level formulas (unit rule, QUESTIONS.md R25): all ten must be scored
+    noise = ["ts_std(volume, 10) / ts_mean(volume, 63)", "ts_rank(adj_close, 60)",
+             "delta(volume, 5) / ts_mean(volume, 63)", "ts_rank(adj_high, 20)", "-ts_corr(ret, volume, 63)",
+             "ts_mean(volume, 21) / ts_mean(volume, 126)", "adj_high / adj_low", "ts_max(ret, 10)",
+             "-ts_min(ret, 10)", "log(volume / ts_mean(volume, 21))"]
     out = evaluate_expressions(fx_cfg, fx_built, _items(noise), actor="human", log=lambda *_: None)
-    assert len(out) == 10
+    assert len(out) == 10 and list(out["status"]) == ["evaluated"] * 10
     assert int(out["g5_pass"].fillna(False).astype(bool).sum()) <= 1
 
 
 def test_constant_formula_is_rejected_for_coverage(fx_built, fx_cfg):
-    out = evaluate_expressions(fx_cfg, fx_built, _items(["ts_std(volume * 0, 5)"]), actor="human",
+    out = evaluate_expressions(fx_cfg, fx_built, _items(["ts_std(ret * 0, 5)"]), actor="human",
                                log=lambda *_: None)
     row = out.iloc[0]
     assert not bool(row["g5_pass"]) and "coverage" in row["g5_reasons"]
@@ -61,7 +63,7 @@ def test_constant_formula_is_rejected_for_coverage(fx_built, fx_cfg):
 def test_duplicates_and_parse_errors_are_rejected_but_ledgered(fx_built, fx_cfg):
     before = trials_matching(fx_built.ledger, "train", "mined_factor")[0]
     out = evaluate_expressions(fx_cfg, fx_built,
-                               _items(["ts_mean(ret,5)+rank(volume)", "rank(volume) + ts_mean(ret, 5)", "nope(ret)"]),
+                               _items(["ts_mean(ret,5)+rank(ret)", "rank(ret) + ts_mean(ret, 5)", "nope(ret)"]),
                                actor="human", log=lambda *_: None)
     assert list(out["status"]) == ["evaluated", "rejected", "rejected"]
     assert "duplicate" in out.iloc[1]["reason"] and "unknown operator" in out.iloc[2]["reason"]

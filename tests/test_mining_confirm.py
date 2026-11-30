@@ -30,7 +30,7 @@ def croot(tmp_path_factory, fx_cfg):
     paths = Paths(repo=REPO, root=root, fixture=True)
     build(fx_cfg, paths, "fixture", log=QUIET)
     build_coverage(fx_cfg, paths)
-    evaluate_expressions(fx_cfg, paths, [{"expr": PLANTED["reversal"]}, {"expr": "log(volume)"}], actor="human",
+    evaluate_expressions(fx_cfg, paths, [{"expr": PLANTED["reversal"]}, {"expr": "log(volume / ts_mean(volume, 21))"}], actor="human",
                          log=QUIET)
     return paths
 
@@ -94,3 +94,30 @@ def test_cli_report_runs_and_second_confirm_is_refused(croot, monkeypatch):
     assert "alphalens" in r.output.lower()
     r2 = CliRunner().invoke(app, ["mine", "confirm", "--fixture"])
     assert r2.exit_code != 0 and "already confirmed" in r2.output
+
+
+def test_old_level_passer_is_not_a_passer_anymore(tmp_path, fx_cfg):
+    """A stored G5 pass of a formula that the unit rule now rejects can never reach confirm (plan Review Focus 3)."""
+    from src.mining.store import new_session, passed, save_candidates
+
+    paths = Paths(repo=REPO, root=tmp_path, fixture=True)
+    d = new_session(paths, "eval", {"snapshot_id": "fixture"})
+    base = {"session_id": d.name, "created_utc": "2026-01-01T00:00:00Z", "snapshot_id": "fixture", "period": "train",
+            "actor": "human", "source": "human", "status": "evaluated", "g5_pass": True, "ic_t": 5.0}
+    save_candidates(d, [{**base, "idx": 0, "expr": "rank(adj_close)", "hash": "aaaaaaaaaaaaaaaa"},
+                        {**base, "idx": 1, "expr": "-ts_sum(ret, 21)", "hash": "bbbbbbbbbbbbbbbb"}])
+    assert list(passed(paths, "fixture")["expr"]) == ["rank(adj_close)", "-ts_sum(ret, 21)"]   # raw store
+    assert list(passed(paths, "fixture", fx_cfg.mining)["expr"]) == ["-ts_sum(ret, 21)"]       # current rule
+
+
+def test_shortlist_ignores_a_stored_pass_the_unit_rule_now_rejects(tmp_path, fx_cfg):
+    from src.mining.store import new_session, save_candidates
+
+    paths = Paths(repo=REPO, root=tmp_path, fixture=True)
+    d = new_session(paths, "eval", {"snapshot_id": "fixture"})
+    save_candidates(d, [{"session_id": d.name, "idx": 0, "created_utc": "2026-01-01T00:00:00Z",
+                         "snapshot_id": "fixture", "period": "train", "actor": "human", "source": "human",
+                         "status": "evaluated", "g5_pass": True, "ic_t": 5.0, "expr": "rank(adj_close)",
+                         "hash": "aaaaaaaaaaaaaaaa"}])
+    with pytest.raises(MiningError, match="no formula has passed G5"):
+        freeze_shortlist(paths, fx_cfg, "fixture")

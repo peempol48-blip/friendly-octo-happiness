@@ -118,6 +118,48 @@ def _history(node: Node) -> int:
     return max(_history(a) for a in node.args if a.op != "const") if any(a.op != "const" for a in node.args) else 1
 
 
+# Unit rule (prereg Addendum E5 "Unit rule", E7.2). Prices and volume in the panel are back-adjusted as of the
+# download date, so a level dated T already contains every later split and dividend. Only values that do not
+# change when a stock's whole price or volume history is rescaled by a constant may be ranked across stocks.
+_KEEP_UNIT = {"neg", "abs", "delay", "delta", "ts_mean", "ts_min", "ts_max", "ts_sum", "ts_std"}
+_UNITLESS_FOR_ANY_INPUT = {"ts_rank", "ts_zscore", "ts_corr", "sign"}
+_NEEDS_UNITLESS = {"log", "rank", "zscore", "winsor"}
+
+
+def _unit_name(u: tuple[int, int]) -> str:
+    if u == (0, 0):
+        return "a unitless value"
+    parts = [f"{n}^{k}" if k != 1 else n for n, k in (("price", u[0]), ("volume", u[1])) if k]
+    return "a " + " * ".join(parts) + " level"
+
+
+def unit(node: Node) -> tuple[int, int]:
+    """(price exponent, volume exponent) of a formula; raises DSLError when units do not combine."""
+    if node.op == "field":
+        return (0, 0) if node.value == "ret" else (0, 1) if node.value == "volume" else (1, 0)
+    if node.op == "const":
+        return (0, 0)
+    us = [unit(a) for a in node.args]
+    if node.op in _UNITLESS_FOR_ANY_INPUT:
+        return (0, 0)
+    if node.op in ("add", "sub"):
+        if us[0] != us[1]:
+            raise DSLError(f"unit: cannot add or subtract {_unit_name(us[0])} and {_unit_name(us[1])}")
+        return us[0]
+    if node.op == "mul":
+        return (us[0][0] + us[1][0], us[0][1] + us[1][1])
+    if node.op == "div":
+        return (us[0][0] - us[1][0], us[0][1] - us[1][1])
+    if node.op in _NEEDS_UNITLESS:
+        if us[0] != (0, 0):
+            raise DSLError(f"unit: {node.op} needs a unitless input, got {_unit_name(us[0])}; "
+                           "use a ratio within the same stock, e.g. x / ts_mean(x, n)")
+        return (0, 0)
+    if node.op in _KEEP_UNIT:
+        return us[0]
+    raise DSLError(f"unit: no rule for operator {node.op}")
+
+
 def complexity(node: Node) -> dict:
     windows, consts, fields = [], 0, 0
     for n, is_window in _walk(node):
@@ -158,3 +200,7 @@ def validate(node: Node, mcfg) -> None:
         raise DSLError(f"depth {c['depth']} > {mcfg.max_depth}")
     if c["n_consts"] > mcfg.max_consts:
         raise DSLError(f"constants {c['n_consts']} > {mcfg.max_consts}")
+    u = unit(node)
+    if u != (0, 0):
+        raise DSLError(f"unit: the formula's value is {_unit_name(u)}, which depends on later splits and dividends; "
+                       "use a ratio within the same stock, e.g. x / ts_mean(x, n)")

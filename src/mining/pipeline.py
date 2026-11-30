@@ -84,7 +84,7 @@ def evaluate_expressions(cfg, paths, items: list[dict], actor: str, log=print, s
         if isinstance(r.hash, str) and r.hash and r.hash not in seen:
             seen[r.hash] = r.expr
     others = {}
-    for r in passed(paths, snapshot).itertuples():
+    for r in passed(paths, snapshot, cfg.mining).itertuples():
         others[r.hash] = factor_values(ctx, parse(r.expr))
 
     out = []

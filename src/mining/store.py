@@ -105,12 +105,25 @@ def load_series(paths, hashes=None) -> pd.DataFrame:
     return df[df["hash"].isin(list(hashes))] if hashes is not None else df
 
 
-def passed(paths, snapshot_id: str) -> pd.DataFrame:
-    """G5 passers of this snapshot, in evaluation order (first evaluation of each hash)."""
+def passed(paths, snapshot_id: str, mcfg=None) -> pd.DataFrame:
+    """G5 passers of this snapshot, in evaluation order (first evaluation of each hash). With `mcfg`
+    (cfg.mining) a stored pass counts only while its formula is still valid under the current formula
+    language, so a pass recorded before the unit rule can never reach a later step."""
     df = load_candidates(paths, snapshot_id)
     if df.empty:
         return df
     df = df[(df["status"] == "evaluated") & (df["g5_pass"] == True)]  # noqa: E712 - object column
+    if mcfg is not None and len(df):
+        from src.mining.dsl import DSLError, parse, validate
+
+        def still_valid(expr) -> bool:
+            try:
+                validate(parse(str(expr)), mcfg)
+            except DSLError:
+                return False
+            return True
+
+        df = df[df["expr"].map(still_valid).astype(bool)]
     return df.drop_duplicates("hash", keep="first").reset_index(drop=True)
 
 

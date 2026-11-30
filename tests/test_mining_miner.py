@@ -107,7 +107,7 @@ def test_parse_factors_rejects_bad_replies(fx_cfg):
 def test_malformed_unknown_operator_and_failed_round_are_ledgered(mroot, fx_cfg):
     texts = ["not json", _reply("nope(ret)"),            # round 1: retry, then a formula the parser rejects
              "x", "y", "z",                              # round 2: no valid reply after the retries
-             _reply("-ts_mean(ret, 10) + rank(volume)")]  # round 3: valid
+             _reply("-ts_mean(ret, 10) + rank(ret)")]  # round 3: valid
     miner, fake = _llm_miner(texts)
     d = run_mining(fx_cfg, mroot, ALLOWED, miner=miner, rounds=3, **QUIET)
     cands = pd.read_csv(d / "candidates.csv")
@@ -141,3 +141,8 @@ def test_cli_mine_run_mock_fixture(mroot, monkeypatch):
     r = CliRunner().invoke(app, ["mine", "run", "--provider", "mock", "--fixture"])
     assert r.exit_code == 0, r.output
     assert "MOCK MINER" in r.output and "stopped:" in r.output
+
+
+def test_miner_input_states_the_unit_rule(fx_cfg):
+    rules = " ".join(build_miner_input(pd.DataFrame(columns=["expr", "status", "period"]), fx_cfg)["language"]["rules"])
+    assert "unitless" in rules and "ratio" in rules

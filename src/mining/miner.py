@@ -171,7 +171,12 @@ def build_miner_input(hist: pd.DataFrame, cfg) -> dict:
             "limits": {"max_length_chars": m.max_len, "max_depth": m.max_depth, "max_window_days": m.max_window,
                        "max_constants_besides_windows": m.max_consts},
             "rules": ["windows are whole-number constants", "nothing can look at future days",
-                      "a formula must use at least one field"],
+                      "a formula must use at least one field",
+                      "the formula's value must be unitless: price fields and volume are levels (they are "
+                      "adjusted for later splits and dividends) and may appear only inside a ratio within the "
+                      "same stock, e.g. adj_close / ts_mean(adj_close, 50) or volume / ts_mean(volume, 63)",
+                      "rank, zscore, winsor and log accept only unitless input; ts_rank, ts_zscore, ts_corr and "
+                      "sign are unitless for any input; ret is unitless"],
         },
         "base_factors": BASE_FACTORS,
         "acceptance": {"rule": "G5", "ic_t_min": g.t_new, "q5_q1_t_min": g.t_new, "max_abs_corr": m.max_corr,

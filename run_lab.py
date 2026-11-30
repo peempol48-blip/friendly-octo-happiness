@@ -528,7 +528,7 @@ def mine_report(
 
     started = utc_now()
     paths, cfg = _ctx(fixture)
-    exprs = list(expr or []) or passed(paths, cfg.data.snapshot_id)["expr"].tolist()
+    exprs = list(expr or []) or passed(paths, cfg.data.snapshot_id, cfg.mining)["expr"].tolist()
     if not exprs:
         _fail("no formula has passed G5 on this snapshot; pass --expr to report a formula anyway")
     try:

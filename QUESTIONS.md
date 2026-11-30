@@ -142,3 +142,15 @@ log it here, and continue. Each entry: **Ruling** — why — cost if wrong.
   data" label (threshold `exit_coverage` < 0.80, reporting only), the research loop and its roles, diagnostics
   labelled "added after the result was seen", and the forward test. No §2 value and no existing gate or verdict
   changes. One tag move covers Q7, Q8, Q9 and Q10: commit, then `git tag -f prereg-v1`.
+- **R25. E7 unit rule: test examples changed, assertions kept (2026-11-30).** The formula language now rejects
+  price and volume levels outside a same-stock ratio (prereg Addendum E5 "Unit rule"). Five existing tests used
+  a level formula as a *valid* example and now use a unitless formula with the same purpose:
+  `test_noise_formulas_rarely_pass` (ten unitless noise formulas; it now also asserts that all ten are scored,
+  which is stricter), `test_constant_formula_is_rejected_for_coverage` (`ts_std(ret * 0, 5)`),
+  `test_duplicates_and_parse_errors_are_rejected_but_ledgered` (`rank(ret)` in place of `rank(volume)`), the
+  second formula of the confirm fixture (`log(volume / ts_mean(volume, 21))`), and one LLM reply in the miner
+  budget test. Tests that call only `parse()` or `factor_at()` on level formulas are unchanged (the operators
+  still compute them). A stored G5 pass whose formula the rule now rejects is ignored by `passed(..., cfg.mining)`,
+  so it cannot be shortlisted, used as a correlation reference or reported. The unit check runs last in
+  `validate`, so earlier limit errors keep their messages. Cost if wrong: a legitimate level-based idea must be
+  rewritten as a ratio.
