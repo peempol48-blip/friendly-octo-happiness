@@ -696,6 +696,34 @@ def mine_report(
         typer.echo(f"  {e}  ->  alphalens report: {d}")
 
 
+tickermap_app = typer.Typer(no_args_is_help=True,
+                            help="Group the rename candidates for review. Only the human edits data/ticker_map.csv.")
+app.add_typer(tickermap_app, name="tickermap")
+
+
+@tickermap_app.command("suggest")
+def tickermap_suggest(fixture: bool = typer.Option(False, "--fixture")):
+    """Write data/ticker_map_suggested.csv: the candidates of `build`, grouped by how much a mapping could gain."""
+    import pandas as pd
+
+    from src.data.tickermap import suggest
+
+    paths, _cfg = _ctx(fixture)
+    src = paths.data / "ticker_map_candidates.csv"
+    if not src.exists():
+        _fail(f"{src} not found; run `build` first")
+    out = suggest(pd.read_csv(src))
+    dst = paths.data / "ticker_map_suggested.csv"
+    with dst.open("w", encoding="utf-8", newline="") as fh:
+        out.to_csv(fh, index=False, lineterminator="\n")
+    counts = out["group"].value_counts()
+    for g in ("one_to_one", "many", "no_gain"):
+        typer.echo(f"  {g}: {int(counts.get(g, 0))}")
+    typer.echo(f"suggestions: {dst}")
+    typer.echo("ticker_map.csv is not touched: copy the rows you confirm by hand (columns old,new,date,note), "
+               "then re-run `build`. Prices alone cannot tell a rename from a swap of two companies.")
+
+
 forward_app = typer.Typer(no_args_is_help=True,
                           help="E7.5 forward test: record this month's target portfolios, score them later. "
                                "Only after the holdout has been opened; never gated.")
