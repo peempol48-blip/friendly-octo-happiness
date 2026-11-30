@@ -38,9 +38,12 @@ from src.app_model import (
     method_tables,
     mining_view,
     month_path,
+    posthoc_table,
+    research_view,
     source_rows,
     verdicts,
 )
+from src.app_text import RESEARCH_HOWTO, RESEARCH_TAB
 from src.config import load_config
 
 st.set_page_config(page_title="S&P 500 Factor Lab", layout="wide")
@@ -159,8 +162,13 @@ g4 = read_json(ctx.agent_dir / "g4.json") if ctx.agent_dir else None
 proposal = read_json(ctx.agent_dir / "proposal.json") if ctx.agent_dir else None
 vs = {v["key"]: v for v in verdicts(ctx.train, ctx.validation, gates, g4, cfg, variant=variant)}
 mv = mining_view(ctx.paths, cfg.data.snapshot_id)
+rv = research_view(ctx.paths)
+from src.data.survivorship import gate_labels  # noqa: E402
 
-names = ["เริ่มที่นี่", "ดูทีละเดือน", "กฎเลือกหุ้นได้ผลไหม", "ปรับตามตลาดช่วยไหม", "AI ลองเปลี่ยนกฎ", MINING_TAB]
+labels = gate_labels(ctx.survivorship)
+
+names = ["เริ่มที่นี่", "ดูทีละเดือน", "กฎเลือกหุ้นได้ผลไหม", "ปรับตามตลาดช่วยไหม", "AI ลองเปลี่ยนกฎ", MINING_TAB,
+         RESEARCH_TAB]
 if ctx.holdout_dir:
     names.append("Holdout")
 names.append("คำศัพท์")
@@ -389,6 +397,8 @@ with tabs[1]:
 with tabs[2]:
     st.markdown("**คำถาม:** หุ้นที่ได้คะแนนสูง ให้ผลตอบแทนเดือนถัดไปดีกว่าหุ้นที่ได้คะแนนต่ำไหม")
     answer_cards(["G1_mom", "G1_lv"])
+    if labels["G1"]:
+        st.caption(f":orange-badge[ป้ายกำกับผล G1] {labels['G1']}")
     ftables = factor_tables(m)
     quint = next(tb for tb in ftables if tb.key == "quintiles").df
     q_long = quint.melt(id_vars="factor", value_vars=[f"Q{i}" for i in range(1, 6)], var_name="กลุ่ม",
@@ -474,6 +484,13 @@ with tabs[3]:
         with st.expander("ผล Gate แบบเต็ม (โค้ดตัดสินจาก metrics.json)"):
             for line in explain(gates):
                 st.text(line)
+    pt = posthoc_table(ctx.validation["_dir"])
+    if pt is not None:
+        with st.expander("ตัวเลขประกอบ (คิดเพิ่มหลังเห็นผล ไม่ใช่เกณฑ์)"):
+            st.caption("คิดเพิ่มหลังเห็นผล baseline แล้ว จึงไม่ใช้ตัดสินผ่านหรือไม่ผ่าน เกณฑ์ G3b เดิมและผลของมันไม่เปลี่ยน. "
+                       "PSR ของส่วนต่าง = ความน่าจะเป็นที่วิธีปรับน้ำหนักดีกว่า static จริง (ยังไม่ปรับการลองหลายครั้ง); "
+                       "เกณฑ์ DSR ของ G3b วัด Sharpe ของพอร์ตทั้งก้อน ไม่ใช่ส่วนต่างนี้")
+            show(pt)
 
 # ----------------------------------------------------------------------------- 4. agent
 with tabs[4]:
@@ -518,6 +535,8 @@ with tab[MINING_TAB]:
         st.markdown(f"{BADGE[mv.n_passed > 0]} **AI หาสูตรใหม่ที่ผ่าน G5 ได้ไหม?** "
                     + (f"ได้ — ผ่าน G5 {mv.n_passed} สูตร จาก {mv.n_candidates} สูตรที่ลอง" if mv.n_passed else
                        f"ยังไม่ได้ — ลองแล้ว {mv.n_candidates} สูตร ยังไม่มีสูตรไหนผ่าน G5"))
+    if labels["G5"]:
+        st.caption(f":orange-badge[ป้ายกำกับผล G5] {labels['G5']}")
     if mv.mock_sessions:
         st.error("MOCK MINER — formulas came from config mining.mock_expressions, not from an LLM. "
                  "รอบที่ติ๊ก MOCK ใช้สูตรตั้งต้นจาก config ไม่ได้มาจาก AI แต่ค่าสูตรและผลทดสอบคำนวณจริง")
@@ -566,6 +585,48 @@ with tab[MINING_TAB]:
             if mv.sessions is not None:
                 st.markdown("**รอบการค้นหา (session) และค่าใช้จ่าย AI**")
                 show(mv.sessions)
+
+# ----------------------------------------------------------------------------- E7. research loop
+with tab[RESEARCH_TAB]:
+    st.markdown("**คำถาม:** ถ้าให้ agent วนรอบ ตั้งสมมติฐาน เขียนสูตร ให้โค้ดตัดสิน แล้วเรียนรู้จากผล จะได้อะไรบ้าง")
+    if rv.session is None:
+        st.info(RESEARCH_HOWTO)
+    else:
+        ss = rv.session
+        mine_d = (ss["steps"].get("mine") or {}).get("detail") or {}
+        done = all((ss["steps"].get(n) or {}).get("status") in ("done", "skipped") for n in rv.steps.df["step"])
+        run_badge = ":green-badge[:material/check: รันครบ]" if done else ":gray-badge[:material/schedule: ยังไม่ครบ]"
+        st.markdown(f"{run_badge} **วงจรวิจัยรอบล่าสุด** `{ss['session_id']}` "
+                    + ("รันครบทุกขั้น" if done else "ยังไม่ครบทุกขั้น (รันต่อด้วย `run_lab.py research --resume latest`)"))
+        if rv.mock:
+            st.error(f"MOCK — วงจรวิจัยรอบนี้ใช้ตัวจำลองแทน AI ทุกบทบาท ไม่ได้เรียก LLM ({ss.get('why_mock', '')}) "
+                     "แต่ค่าสูตรและผลทดสอบคำนวณจริง")
+        else:
+            st.caption(f"ผู้เสนอ {ss.get('proposer')} · ผู้วิจารณ์ {ss.get('critic')} · ผู้สรุป {ss.get('analyst')}")
+        how_to_read(
+            "- วงจรมี 7 ขั้นเรียงตายตัว: ตรวจข้อมูล → baseline → วนรอบค้นหาสูตร → สูตรสุ่มเทียบ → ยืนยันบน validation → "
+            "walk-forward → รายงาน\n"
+            "- ในแต่ละรอบ **ผู้เสนอ** เสนอสูตรตามตระกูลแนวคิดของรอบ **ผู้วิจารณ์** ยับยั้งได้อย่างเดียว (ก่อนทดสอบ) "
+            "**โค้ด** คำนวณและตัดสินด้วย G5 แล้ว **ผู้สรุป** เขียนบทเรียนส่งให้รอบถัดไป\n"
+            "- สูตรที่ถูกยับยั้งไม่ได้แตะข้อมูล จึงไม่นับเป็น trial; สูตรที่ทดสอบทุกตัวนับใน ledger\n"
+            "- ทุกบทบาทเห็นแค่ผลรวมช่วง train ไม่เห็นวันที่ ชื่อหุ้น หรือผลช่วง validation / holdout\n"
+            "- ขั้นที่เสร็จแล้วไม่ถูกรันซ้ำ การรันต่อจึงไม่เพิ่ม trial ของงานที่เสร็จ")
+        with st.container(horizontal=True):
+            st.metric("รอบที่ทำ", mine_d.get("rounds_done", ss.get("rounds_done", 0)), border=True,
+                      help="จำนวนรอบค้นหาที่ทำใน session นี้ (state.json)")
+            st.metric("สูตรที่ทดสอบ", mine_d.get("n_candidates", 0), border=True,
+                      help="สูตรที่ส่งให้ระบบคำนวณ ทุกสูตรนับเป็น trial ใน ledger")
+            st.metric("ผ่าน G5", mine_d.get("n_passed", 0), border=True, help="สูตรที่ผ่านทุกข้อของ G5 บนช่วง train")
+            st.metric("ถูกยับยั้งก่อนทดสอบ", mine_d.get("n_vetoed", ss.get("n_vetoed", 0)), border=True,
+                      help="สูตรที่ผู้วิจารณ์ยับยั้ง ไม่ถูกคำนวณ และไม่นับเป็น trial")
+        show(rv.steps)
+        show(rv.timeline)
+        if rv.lessons.strip():
+            st.markdown("**บทเรียนที่ผู้สรุปเขียนหลังแต่ละรอบ**")
+            st.markdown(rv.lessons)
+        if rv.report_md:
+            with st.expander("รายงานวิจัยฉบับเต็ม (ภาษาอังกฤษ ทุกตัวเลขมาจากไฟล์ผล)"):
+                st.markdown(rv.report_md)
 
 # ----------------------------------------------------------------------------- 5. holdout + glossary
 if ctx.holdout_dir:

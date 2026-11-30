@@ -288,6 +288,70 @@ def mining_view(paths: Paths, snapshot_id) -> MiningView:
         spent_usd=float(sum(float(s.get("spent_usd") or 0.0) for s in srecs)))
 
 
+# ----------------------------------------------------------------------------- E7 research
+@dataclass
+class ResearchView:
+    session: dict | None
+    steps: Table | None
+    timeline: Table | None
+    lessons: str
+    report_md: str
+    mock: bool
+
+
+TIMELINE_COLS = ["round", "role", "family", "formula", "verdict", "reason"]
+POSTHOC_ROWS = [
+    ("PSR ของ market_only ลบ static", "psr_active_vs_static.market_only"),
+    ("PSR ของ factor_only ลบ static", "psr_active_vs_static.factor_only"),
+    ("PSR ของ both ลบ static", "psr_active_vs_static.both"),
+    ("Sharpe รายเดือนที่เกณฑ์ DSR ต้องการ", "required_sharpe_m_for_dsr"),
+    ("Sharpe รายเดือนของ static", "static_sharpe_m"),
+    ("Sharpe รายเดือนของการถือทุกตัวเท่ากัน", "ew_sharpe_m"),
+    ("จำนวน trial ใน ledger (นับทุกแถว)", "n_trials_raw"),
+    ("จำนวน trial ที่ไม่ซ้ำ", "n_trials_distinct"),
+    ("IC เฉลี่ยขั้นต่ำที่ตรวจจับได้: Momentum", "min_detectable_ic.mom"),
+    ("IC เฉลี่ยขั้นต่ำที่ตรวจจับได้: Low Vol", "min_detectable_ic.lv"),
+]
+
+
+def research_view(paths: Paths) -> ResearchView:
+    """The newest research session: its step statuses, the round-by-round trace, lessons and report."""
+    from src.research.loop import STEPS, latest_session, load_state
+
+    d = latest_session(paths)
+    if d is None:
+        return ResearchView(None, None, None, "", "", False)
+    state = load_state(d)
+    lines = [x for x in (d / "trace.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()] \
+        if (d / "trace.jsonl").exists() else []
+    recs = [{**json.loads(x), "_src": f"research/{d.name}/trace.jsonl@{k}"} for k, x in enumerate(lines)]
+    timeline = _cell_table("research_timeline", "เส้นเวลาของวงจรวิจัย (ทีละเหตุการณ์)", recs, TIMELINE_COLS, ["round"])
+    srecs = []
+    for name in STEPS:
+        st = state["steps"].get(name)
+        if st is None:
+            srecs.append({"step": name, "status": "ยังไม่ถึง", "reason": ""})
+            continue
+        det = st.get("detail") or {}
+        srecs.append({"step": name, "status": st["status"], "reason": str(det.get("reason") or det.get("error") or "")})
+    steps = Table(key="research_steps", title="ขั้นของวงจรวิจัย", df=pd.DataFrame(srecs, columns=["step", "status", "reason"]),
+                  paths=pd.DataFrame([{"step": "", "status": "", "reason": ""} for _ in srecs]))
+    lessons = (d / "lessons.md").read_text(encoding="utf-8") if (d / "lessons.md").exists() else ""
+    report = (d / "report.md").read_text(encoding="utf-8") if (d / "report.md").exists() else ""
+    return ResearchView(session=state, steps=steps, timeline=timeline, lessons=lessons, report_md=report,
+                        mock=bool(state.get("mock")))
+
+
+def posthoc_table(validation_dir) -> Table | None:
+    """Diagnostics added after the baseline results were seen (never gated), train and validation side by side."""
+    p = Path(validation_dir) / "diagnostics_posthoc.json"
+    if not p.exists():
+        return None
+    return build_table(_load(p), "posthoc", "ตัวเลขประกอบ (คิดเพิ่มหลังเห็นผล ไม่ใช่เกณฑ์)", "รายการ",
+                       [(label, [("train", f"periods.train.{key}"), ("validation", f"periods.validation.{key}")])
+                        for label, key in POSTHOC_ROWS])
+
+
 # ----------------------------------------------------------------------------- context
 @dataclass
 class AppContext:

@@ -217,6 +217,27 @@ MEMBER_COLUMNS = ["id", "raw_ticker", "priced", "missing_reason", "mom", "lv", "
                   "hold_lv", "eligible"]
 
 
+COLUMN_SPECS.update({
+    "round": ("รอบ", "int", "รอบที่ของการค้นหาใน session นี้"),
+    "role": ("บทบาท", "text", "ใครทำเหตุการณ์นี้: proposer (ผู้เสนอ), critic (ผู้วิจารณ์), evaluator (ระบบที่คำนวณและตัดสิน) "
+                              "หรือ analyst (ผู้สรุปบทเรียน)"),
+    "family": ("ตระกูลแนวคิด", "text", "ตระกูลของแนวคิดที่รอบนี้ถูกกำหนดให้สำรวจ เลือกด้วยกฎตายตัว (ตระกูลที่ลองน้อยสุดก่อน)"),
+    "formula": ("สูตร", "text", "สูตรในภาษาสูตรจำกัด ค่าของสูตรต้องไร้หน่วย (ใช้ระดับราคาได้เฉพาะในรูปอัตราส่วน)"),
+    "verdict": ("ผล", "text", "G5 PASS / G5 FAIL = โค้ดตัดสินบนช่วง train; vetoed = ผู้วิจารณ์ยับยั้งก่อนทดสอบ จึงไม่นับเป็น trial; "
+                              "lesson = บทเรียนของรอบ"),
+    "reason": ("เหตุผล", "text", "ข้อของ G5 ที่ยังไม่ผ่าน เหตุที่ถูกยับยั้ง เหตุที่ข้ามขั้น หรือข้อความบทเรียน"),
+    "step": ("ขั้น", "text", "ขั้นของวงจรวิจัย เรียงตามลำดับที่รันจริง ขั้นที่เสร็จแล้วจะไม่ถูกรันซ้ำ"),
+    "status": ("สถานะ", "text", "done = เสร็จ, skipped = ข้ามพร้อมเหตุผล, failed = ล้ม (รันต่อได้ด้วย --resume)"),
+    "รายการ": ("รายการ", "text", "ตัวเลขประกอบที่คิดเพิ่มหลังเห็นผล baseline แล้ว จึงไม่ใช้เป็นเกณฑ์"),
+    "train": ("ช่วงพัฒนา (train)", "num3", "ค่าของรายการนี้ในช่วงพัฒนา"),
+    "validation": ("ช่วงยืนยันผล (validation)", "num3", "ค่าของรายการนี้ในช่วงยืนยันผล"),
+})
+
+RESEARCH_HOWTO = ("ยังไม่มีวงจรวิจัย: ดับเบิลคลิก `start_lab.bat research` (หรือ `uv run python run_lab.py research`) "
+                  "ส่วนข้อมูลจำลองใช้ `start_lab.bat demo` ข้อมูลจริงต้องให้คุณอนุมัติ Addendum E5, E6 และ E7 ใน prereg.md "
+                  "และย้าย tag prereg-v1 ก่อน")
+
+
 def column_spec(name: str) -> tuple[str, str, str]:
     if name in COLUMN_SPECS:
         return COLUMN_SPECS[name]
@@ -440,6 +461,7 @@ HEADLINE_ROWS: list[tuple[str, str, str]] = [
 
 # ----------------------------------------------------------------------------- real vs simulated
 MINING_TAB = "AI หาสูตรใหม่"
+RESEARCH_TAB = "วงจรวิจัยของ Agent"
 
 
 def source_rows(*, fixture: bool, snapshot_id, data_end, agent_mock: bool, agent_source: str, holdout_open: bool,
