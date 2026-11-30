@@ -39,6 +39,9 @@ def mine_app(tmp_path_factory, fx_cfg):
     run_backtest(fx_cfg, paths, "train", log=q)
     run_backtest(fx_cfg, paths, "validation", log=q)
     evaluate_expressions(fx_cfg, paths, [{"expr": PLANTED["reversal"]}], actor="human", log=q)
+    from src.mining.placebo import g5p_for_passers
+
+    g5p_for_passers(fx_cfg, paths, prepare(fx_cfg, paths, log=q), log=q)   # a shortlist needs G5 and G5p (E6.2)
     confirm(fx_cfg, paths, log=q)   # before the mock run: its extra trials raise the DSR bar for the passer
     run_mining(fx_cfg, paths, {}, provider="mock", log=q, load_env=False)
     node = parse(PLANTED["reversal"])

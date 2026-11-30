@@ -114,7 +114,7 @@ first on the fixture, `uv run ruff check . && uv run pytest -q` green, tick, com
 - [x] 5 survivorship diagnostics and the "not testable" label — 2026-11-30: `reports/survivorship.json` from `build` (exit coverage, terminated count, EW−SPY gap, haircut sensitivity); banner; `gate_labels`
 - [x] 6 post hoc diagnostics, E6.3 reporting, baseline reuse — 2026-11-30: `diagnostics_posthoc.json` beside gates.json (PSR vs static, Sharpe the DSR leg needs, distinct trials, minimum detectable IC); `open --mode baseline` re-uses a pair unless `--force`
 - [x] 7 E6.1 walk-forward method choice, gate WF — 2026-11-30: `run_lab.py walkforward`; one ledger row per run pair (period `walkforward`), second call re-uses the result; real data needs Addendum E6 at the tag
-- [ ] 8 E6.2 placebo controls, gate G5p
+- [x] 8 E6.2 placebo controls, gate G5p — 2026-11-30: `run_lab.py mine placebo`; G5p needed for the shortlist; 50 seeded unitless random formulas; placebo rows carry no Sharpe (R26)
 - [ ] 9 research roles: critic, analyst, family direction
 - [ ] 10 research loop: step machine, resume, `research` command, launcher mode
 - [ ] 11 research report rendered from result files

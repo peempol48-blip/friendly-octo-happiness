@@ -42,6 +42,14 @@ def freeze_shortlist(paths, cfg, snapshot_id: str) -> dict:
     p = passed(paths, snapshot_id, cfg.mining)
     if p.empty:
         raise MiningError("no formula has passed G5 on this snapshot; nothing to confirm")
+    from src.mining.placebo import g5p_pass
+
+    verdicts = {h: g5p_pass(paths, snapshot_id, h) for h in p["hash"]}
+    p = p[p["hash"].map(lambda h: verdicts[h] is True)]
+    if p.empty:
+        missing = sum(v is None for v in verdicts.values())
+        raise MiningError("no G5 passer has passed G5p (the permutation placebo of prereg Addendum E6.2): "
+                          f"{missing} not yet computed, {len(verdicts) - missing} failed; run `mine placebo` first")
     n = trials_matching(paths.ledger, "train", EXPERIMENT)[0]
     srs = sharpes_matching(paths.ledger, "train", EXPERIMENT)
     var = float(np.var(srs, ddof=1)) if len(srs) >= 2 else float("nan")

@@ -154,3 +154,12 @@ log it here, and continue. Each entry: **Ruling** — why — cost if wrong.
   so it cannot be shortlisted, used as a correlation reference or reported. The unit check runs last in
   `validate`, so earlier limit errors keep their messages. Cost if wrong: a legitimate level-based idea must be
   rewritten as a ratio.
+- **R26. E6.2 placebo rows and the confirm path (2026-11-30).** Placebo evaluations are ledgered as
+  `mined_placebo` (period train, methods `permutation_placebo` and `random_formula`) with **no Sharpe**: a control
+  is not a strategy, so the row counts in the period's N (§2.8) but adds nothing to V, as R18 does for a formula
+  that never invests. They are not `mined_factor` rows, so G5's N is unchanged. The random-formula DSR uses N =
+  the number of random formulas and V from their own Sharpes. A shortlist needs G5 **and** a stored G5p pass;
+  `mine confirm` computes G5p first, and on real data `mine confirm` and `mine placebo` need Addendum E5 and E6
+  at the tag. The two test fixtures that call `confirm()` directly now run the placebo first (setup only).
+  The calibration test of the placebo uses iid values in place of a formula (a matched null) because the
+  fixture market has planted effects; it was checked to fail when the 95th percentile is replaced by the median.

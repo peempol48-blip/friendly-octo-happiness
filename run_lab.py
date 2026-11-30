@@ -539,18 +539,48 @@ def mine_run(
     typer.echo(f"ledger: {paths.ledger}")
 
 
-@mine_app.command("confirm")
-def mine_confirm(fixture: bool = typer.Option(False, "--fixture")):
-    """Freeze the G5 shortlist by hash and check it on validation, once per shortlist."""
-    _guard_mining(fixture)
+@mine_app.command("placebo")
+def mine_placebo(fixture: bool = typer.Option(False, "--fixture")):
+    """E6.2 placebo controls: G5p (permutation placebo) for every G5 passer, and the G5 pass rate of random
+    formulas. Each is computed and ledgered once per snapshot (experiment_type mined_placebo, not G5 trials)."""
+    _guard_sections(fixture, ("Addendum E5", "Addendum E6"))
     from src.engine import EngineError
     from src.manifest import utc_now
-    from src.mining.confirm import ConfirmRefused, confirm
-    from src.mining.pipeline import MiningError
+    from src.mining.pipeline import MiningError, prepare
+    from src.mining.placebo import g5p_for_passers, placebo_dir, random_placebo
 
     started = utc_now()
     paths, cfg = _ctx(fixture)
     try:
+        ctx = prepare(cfg, paths, log=typer.echo)
+        perms = g5p_for_passers(cfg, paths, ctx, log=typer.echo)
+        rnd = random_placebo(cfg, paths, ctx, log=typer.echo)
+    except (MiningError, EngineError) as e:
+        _fail(str(e))
+    typer.echo(f"G5p: {sum(bool(x['pass']) for x in perms)} of {len(perms)} G5 passers beat their permutations")
+    typer.echo(f"random formulas: {rnd['n_g5_pass']} of {rnd['n']} pass G5 (the pass rate of blind search)")
+    d = placebo_dir(paths, cfg.data.snapshot_id)
+    d.mkdir(parents=True, exist_ok=True)
+    _manifest(d / "run_manifest.json", "mine placebo" + (" --fixture" if fixture else ""), cfg, cfg.data.snapshot_id,
+              started, outputs={f.name: f for f in sorted(d.glob("*.json")) if f.name != "run_manifest.json"})
+    typer.echo(f"outputs: {d}; ledger: {paths.ledger}")
+
+
+@mine_app.command("confirm")
+def mine_confirm(fixture: bool = typer.Option(False, "--fixture")):
+    """Freeze the G5 shortlist by hash and check it on validation, once per shortlist. A formula needs G5 and
+    G5p; G5p is computed first for any passer that lacks it."""
+    _guard_sections(fixture, ("Addendum E5", "Addendum E6"))
+    from src.engine import EngineError
+    from src.manifest import utc_now
+    from src.mining.confirm import ConfirmRefused, confirm
+    from src.mining.pipeline import MiningError, prepare
+    from src.mining.placebo import g5p_for_passers
+
+    started = utc_now()
+    paths, cfg = _ctx(fixture)
+    try:
+        g5p_for_passers(cfg, paths, prepare(cfg, paths, log=typer.echo), log=typer.echo)
         res = confirm(cfg, paths, log=typer.echo)
     except (ConfirmRefused, MiningError, EngineError) as e:
         _fail(str(e))

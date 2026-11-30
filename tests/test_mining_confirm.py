@@ -32,6 +32,9 @@ def croot(tmp_path_factory, fx_cfg):
     build_coverage(fx_cfg, paths)
     evaluate_expressions(fx_cfg, paths, [{"expr": PLANTED["reversal"]}, {"expr": "log(volume / ts_mean(volume, 21))"}], actor="human",
                          log=QUIET)
+    from src.mining.placebo import g5p_for_passers
+
+    g5p_for_passers(fx_cfg, paths, prepare(fx_cfg, paths, log=QUIET), log=QUIET)   # a shortlist needs G5 and G5p (E6.2)
     return paths
 
 
