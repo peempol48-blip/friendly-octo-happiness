@@ -81,6 +81,9 @@ def test_mock_research_runs_every_step(planted, first):
     assert (planted.reports / "survivorship.json").exists()
     assert st["steps"]["walkforward"]["detail"]["test_years"] == ["2017", "2018", "2019"]
     assert latest_unfinished(planted) is None
+    report = (first / "report.md").read_text(encoding="utf-8")
+    assert "was frozen and checked on validation once" in report and f"`{PLANTED['reversal']}`" in report
+    assert "passed G5 on train" in report and "| yes |" in report and "MOCK" in report
 
 
 def test_resume_adds_no_ledger_rows(planted, first, fx_cfg):

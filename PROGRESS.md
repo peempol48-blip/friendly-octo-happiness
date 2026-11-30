@@ -117,7 +117,7 @@ first on the fixture, `uv run ruff check . && uv run pytest -q` green, tick, com
 - [x] 8 E6.2 placebo controls, gate G5p — 2026-11-30: `run_lab.py mine placebo`; G5p needed for the shortlist; 50 seeded unitless random formulas; placebo rows carry no Sharpe (R26)
 - [x] 9 research roles: critic, analyst, family direction — 2026-11-30: `src/research/roles.py` (mock + LLM critic and analyst, `next_family`, `near_miss`); family column in the mining store; R27
 - [x] 10 research loop: step machine, resume, `research` command, launcher mode — 2026-11-30: `run_lab.py research [--resume]`, `start_lab.bat research` (mode 4), demo runs the loop; state in `runs/research/<session>/`; vetoed formulas traced, not trials
-- [ ] 11 research report rendered from result files
+- [x] 11 research report rendered from result files — 2026-11-30: `runs/research/<session>/report.md` (English); template has no number of its own (`check_template`), unresolved placeholders are an error
 - [ ] 12 forward test: `forward record | score`
 - [ ] 13 app: research tab, testability labels, post hoc panel
 - [ ] 14 ticker-map suggestions
