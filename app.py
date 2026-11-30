@@ -21,6 +21,7 @@ from src.app_model import (
     METHOD_DESC,
     MINING_TAB,
     NOT_INVESTABLE,
+    PATH_METHODS,
     PLAIN_METHOD,
     STATE_DESC,
     WHERE_TO_LOOK,
@@ -36,6 +37,7 @@ from src.app_model import (
     load_context,
     method_tables,
     mining_view,
+    month_path,
     source_rows,
     verdicts,
 )
@@ -260,6 +262,89 @@ with tabs[1]:
                 help=f"ขาขึ้นหรือขาลง = ดัชนีอยู่เหนือหรือใต้ค่าเฉลี่ย {cfg.market_state.trend_sma} วัน; "
                      f"ความผันผวน {cfg.market_state.vol_window} วันเดือนนี้อยู่ที่ percentile {srow['vol_pct']:.1f} "
                      f"ของช่วงก่อนหน้า (ตั้งแต่ {cfg.market_state.stress_pct:g} ขึ้นไปนับว่าผันผวนสูง)")
+
+    # ---- one path: month -> stock -> method -> data, score, reason, weight, trades, next month
+    st.markdown("#### ตามรอยหุ้น 1 ตัว ตั้งแต่ข้อมูลจนถึงผลเดือนถัดไป")
+    ids_all = members["id"].tolist()
+    default_id = "AAPL" if "AAPL" in ids_all else (bought["id"].iloc[0] if len(bought) else ids_all[0])
+    with st.container(horizontal=True, vertical_alignment="bottom"):
+        sid = st.selectbox("เลือกหุ้น", ids_all, index=ids_all.index(default_id), key="path_stock")
+        method = st.segmented_control("วิธีผสม", list(PATH_METHODS), default="static", key="path_method",
+                                      format_func=lambda x: f"{PLAIN_METHOD.get(x, x)} ({x})") or "static"
+    if not all((run_dir / f).exists() for f in ("w_mom.parquet", "stock_returns.parquet")):
+        st.info("run นี้สร้างก่อนมีไฟล์ตามรอย: รัน `uv run python run_lab.py breakdown` แล้วรีเฟรชหน้านี้")
+    else:
+        mp_ = month_path(ctx.paths, run_dir, t, sid, method, cfg)
+        pct = lambda v: "n/a" if v is None else f"{v:.2%}"  # noqa: E731
+        num = lambda v, f=".4f": "n/a" if v is None else format(v, f)  # noqa: E731
+        st.caption(f"run `{mp_['run_id']}` · ช่วง {mp_['period']} · หุ้น {sid} · วิธี {method}")
+        with st.container(border=True):
+            st.markdown("**1 · ข้อมูลที่ใช้**")
+            dd = mp_["data"]
+            st.markdown(
+                f"- ใช้ข้อมูลถึงราคาปิด **{mp_['cutoff'].date()}** (วันตัดสินใจ T) และซื้อขายที่ราคาเปิด "
+                f"**{mp_['trade_date'].date() if mp_['trade_date'] is not None else 'n/a'}**\n"
+                f"- ราคาปรับแล้ว 21 วันทำการก่อน T: {num(dd['p_t21'])}"
+                + (f" ({dd['p_t21_date'].date()})" if dd["p_t21_date"] is not None else "")
+                + f" · 252 วันทำการก่อน T: {num(dd['p_t252'])}"
+                + (f" ({dd['p_t252_date'].date()})" if dd["p_t252_date"] is not None else "")
+                + f"\n- ดัชนีปิด {num(mp_['close'], '.2f')} เทียบเส้นเฉลี่ย 200 วัน {num(mp_['sma200'], '.2f')}, "
+                f"ความผันผวน percentile {num(mp_['vol_pct'], '.1f')} → สภาพตลาด "
+                f"**{STATE_DESC.get(mp_['state'], mp_['state'])}**")
+        with st.container(border=True):
+            st.markdown("**2 · คะแนน**")
+            sc_ = mp_["score"]
+            if sc_:
+                srow_df = pd.DataFrame([{k: sc_.get(k) for k in ("mom", "mom_pct", "mom_q", "hold_mom",
+                                                                 "lv", "lv_pct", "lv_q", "hold_lv")}])
+                for c_ in ("hold_mom", "hold_lv"):
+                    srow_df[c_] = srow_df[c_].fillna(False).astype(bool)
+                st.dataframe(srow_df, hide_index=True, column_config=colcfg(srow_df.columns),
+                             alt=f"คะแนนของ {sid} ณ {mp_['cutoff'].date()}")
+            else:
+                st.markdown("ไม่มีคะแนน (ไม่มีราคา ณ วันนั้น)")
+        with st.container(border=True):
+            st.markdown("**3 · เหตุผลที่เลือกหรือไม่เลือก**")
+            st.markdown("\n".join(f"- {x}" for x in mp_["reason"].split("\n")))
+        with st.container(border=True):
+            st.markdown("**4 · น้ำหนักเป้าหมาย**")
+            st.markdown("\n".join(f"- {x}" for x in mp_["weight_reason"].split("\n")))
+            st.metric("น้ำหนักเป้าหมายในพอร์ต", f"{mp_['target_weight']:.4%}",
+                      help="อ่านจาก targets.parquet ของ run นี้ (น้ำหนักรวมทุกหุ้นของวิธีนี้ = 100%)")
+        with st.container(border=True):
+            st.markdown("**5 · รายการซื้อขาย**")
+            if len(mp_["trades"]):
+                st.dataframe(mp_["trades"], hide_index=True, alt=f"รายการซื้อขาย {sid} วิธี {method} ในเดือนนี้",
+                             column_config={
+                                 "date": st.column_config.DateColumn("วันที่ซื้อขาย", format="YYYY-MM-DD"),
+                                 "side": st.column_config.TextColumn("ซื้อ/ขาย", help="buy = ซื้อ, sell = ขาย"),
+                                 "notional": st.column_config.NumberColumn(
+                                     "มูลค่า", format="%.6f", help="มูลค่าที่ซื้อขาย หน่วยเดียวกับมูลค่าพอร์ต (เริ่มต้น = 1)"),
+                                 "price": st.column_config.NumberColumn("ราคาเปิดปรับแล้ว", format="%.4f"),
+                                 "cost": st.column_config.NumberColumn(
+                                     "ค่าซื้อขาย", format="%.8f",
+                                     help=f"{mp_['cost_bps']:g} bps ต่อข้างของมูลค่าที่ซื้อขาย")})
+            else:
+                st.markdown("ไม่มีการซื้อขายหุ้นนี้ในเดือนนี้ด้วยวิธีนี้")
+        with st.container(border=True):
+            st.markdown("**6 · ผลเดือนถัดไป** (ถือถึงราคาเปิดหลังสิ้นเดือน "
+                        f"{mp_['month_end'].date()})")
+            with st.container(horizontal=True):
+                st.metric(f"หุ้น {sid}", pct(mp_["stock_ret"]), border=True,
+                          help="ราคาเปิดวันซื้อ ถึงราคาเปิดหลังสิ้นเดือนถัดไป (stock_returns.parquet)")
+                st.metric(f"พอร์ตวิธี {method}", pct(mp_["method_ret"]), border=True,
+                          help=f"ผลตอบแทนทั้งพอร์ตเดือนนั้น หลังหักต้นทุน {mp_['cost_bps']:g} bps (monthly_returns.parquet)")
+                st.metric("ตลาดเฉลี่ย (EW)", pct(mp_["ew_ret"]), border=True,
+                          help="ถือหุ้นทุกตัวที่ให้คะแนนได้เท่ากัน (quintile_returns.parquet)")
+        st.markdown("#### ผลทั้งช่วงตอบคำถามวิจัยได้แค่ไหน")
+        answer_cards(["G1_mom", "G1_lv", "G3a", "G3b"])
+        yb_ = by_year_table(ctx.train["_dir"], ctx.validation["_dir"])
+        if yb_ is not None:
+            for line in by_year_summary(yb_):
+                st.caption(line)
+        st.markdown("หุ้นหนึ่งตัวในเดือนเดียวบอกได้แค่ว่าระบบทำงานถูกตามกฎ ส่วนคำตอบของงานวิจัยมาจากทุกเดือนรวมกัน "
+                    "ซึ่งตอนนี้ยังไม่ผ่านเกณฑ์ที่ประกาศไว้ล่วงหน้า และผลแต่ละปีสลับบวกลบ")
+    st.markdown("#### หุ้นทั้งหมดเดือนนี้")
     with st.grid("auto", min_column_width=180):
         st.metric("หุ้นในดัชนี", len(members), border=True, height="stretch",
                   help=f"ไม่มีราคา {int((~members['priced'].astype(bool)).sum())} ตัว (ดูเหตุผลในตัวเลขละเอียด)")

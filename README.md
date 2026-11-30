@@ -12,6 +12,18 @@ The research spec is locked in [CLAUDE.md §2](CLAUDE.md) and [prereg.md](prereg
 
 ## Quick start
 
+**One entry point on Windows:** double-click `start_lab.bat` in the project folder (or run it from a terminal).
+It asks which of three things to do, runs the steps, prints the run IDs, and opens the web app:
+
+| Choice | Command it runs | What it does |
+|---|---|---|
+| 1 | `uv run python run_lab.py open --mode view` | Opens the latest real train/validation results. Reads only. |
+| 2 | `uv run python run_lab.py open --mode demo` | Synthetic market from scratch: fetch, build, backtests, gates, mock agent (no network, `runs_fixture/`). |
+| 3 | `uv run python run_lab.py open --mode baseline` | New real train + validation baseline from the pinned snapshot, then gates. Asks first: every run is a ledger trial. Refuses until the human checkpoints hold. |
+
+`start_lab.bat view`, `start_lab.bat demo` and `start_lab.bat baseline` skip the menu. The app starts on the first
+free port from 8502.
+
 ```powershell
 uv sync                                   # Python 3.12, pinned deps (uv.lock)
 uv run pytest -q                          # offline tests on the synthetic market

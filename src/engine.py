@@ -455,8 +455,11 @@ def _write_outputs(run_dir: Path, core: dict, port: Portfolios, tables: dict, cf
     _write_parquet(tables["ic_series"], run_dir / "ic_series.parquet")
     _write_parquet(tables["quintile_returns"], run_dir / "quintile_returns.parquet")
     from src.eval.by_year import write_by_year
+    from src.eval.trace_files import w_mom_long
 
     write_by_year(run_dir)
+    _write_parquet(w_mom_long(core["w_mom"]), run_dir / "w_mom.parquet")
+    _write_parquet(tables["stock_returns"], run_dir / "stock_returns.parquet")
     with (run_dir / "state_table.csv").open("w", encoding="utf-8", newline="") as fh:
         tables["state_table"].to_csv(fh, index=False, lineterminator="\n")
 

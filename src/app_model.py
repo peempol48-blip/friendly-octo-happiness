@@ -367,3 +367,136 @@ def by_year_summary(tb: Table) -> list[str]:
                      for name, c in (("Momentum", "yr_mom_ic"), ("Low Vol", "yr_lv_ic"))]
             out.append(f"{period}: IC " + ", ".join(parts) + f"; เดือนขาลงรวม {int(d['yr_down'].sum())} เดือน")
     return out
+
+
+# ----------------------------------------------------------------------------- one month, one stock, one method
+PATH_METHODS = ("static", "market_only", "factor_only", "both")
+_FNAME = {"mom": "Momentum", "lv": "Low Vol"}
+
+
+def _f(x):
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return None
+    return None if pd.isna(v) else v
+
+
+def month_path(paths: Paths, run_dir, t, sid: str, method: str, cfg) -> dict:
+    """Everything the app shows for (month T, stock, method), read from the run's own files and the dev panel.
+
+    Returns plain values (for the screen and for tests) plus a Thai `reason` and `weight_reason`."""
+    from src.app_text import MISSING_REASONS
+
+    d = Path(run_dir)
+    t = pd.Timestamp(t)
+    st_ = pd.read_parquet(d / "market_state.parquet")
+    ts = list(st_["date"])
+    k = ts.index(t)
+    metrics = _load(d / "metrics.json")
+    nxt = ts[k + 1] if k + 1 < len(ts) else pd.Timestamp(metrics["period_end"])
+    srow = st_.iloc[k]
+    fsd = pd.read_parquet(d / "factor_strength.parquet")
+    fsd = fsd.set_index("date") if "date" in fsd.columns else fsd
+    rs63 = _f(fsd["rs63"].get(t))
+
+    sc_all = pd.read_parquet(d / "scores.parquet", filters=[("date", "==", t)])
+    hold = {f: int(sc_all[f"hold_{f}"].sum()) for f in ("mom", "lv")}
+    sc = sc_all[sc_all["id"] == sid]
+    score = sc.iloc[0].to_dict() if len(sc) else {}
+    uni_p = paths.processed / "universe.parquet"
+    uni = pd.read_parquet(uni_p, filters=[("date", "==", t)]) if uni_p.exists() else pd.DataFrame(columns=["id"])
+    urow = uni[uni["id"] == sid].iloc[0].to_dict() if (uni["id"] == sid).any() else {}
+
+    data = {"p_t21": None, "p_t21_date": None, "p_t252": None, "p_t252_date": None, "n_days": 0}
+    trade_date, open_px = None, None
+    pdev = paths.processed / "panel_dev.parquet"
+    if pdev.exists():
+        px = pd.read_parquet(pdev, filters=[("id", "==", sid)], columns=["date", "adj_close", "adj_open"])
+        px = px.sort_values("date")
+        hist = px[px["date"] <= t].tail(253).reset_index(drop=True)
+        data["n_days"] = len(hist)
+        if len(hist) == 253:
+            data.update(p_t21=float(hist["adj_close"].iloc[-22]), p_t21_date=hist["date"].iloc[-22],
+                        p_t252=float(hist["adj_close"].iloc[0]), p_t252_date=hist["date"].iloc[0])
+        after = px[px["date"] > t]
+        if len(after):
+            trade_date, open_px = after["date"].iloc[0], _f(after["adj_open"].iloc[0])
+    if trade_date is None:
+        cal = paths.processed / "calendar.parquet"
+        if cal.exists():
+            c = pd.read_parquet(cal)["date"]
+            later = c[c > t]
+            trade_date = later.iloc[0] if len(later) else None
+
+    w = pd.read_parquet(d / "w_mom.parquet")
+    w_mom = _f(w[(w["date"] == t) & (w["method"] == method)]["w_mom"].squeeze()) if len(w) else None
+    tg = pd.read_parquet(d / "targets.parquet", filters=[("date", "==", t), ("method", "==", method)])
+    hit = tg[tg["id"] == sid]["weight"]
+    target_weight = float(hit.iloc[0]) if len(hit) else 0.0
+    fills = pd.read_parquet(d / "fills.parquet")
+    trades = fills[(fills["method"] == method) & (fills["id"] == sid) & (fills["date"] > t) & (fills["date"] <= nxt)]
+    trades = trades[["date", "side", "notional", "price", "cost"]].reset_index(drop=True)
+    sr = pd.read_parquet(d / "stock_returns.parquet", filters=[("date", "==", t)])
+    srh = sr[sr["id"] == sid]["fwd_ret"]
+    stock_ret = _f(srh.iloc[0]) if len(srh) else None
+    mr = pd.read_parquet(d / "monthly_returns.parquet")
+    base_c = float(cfg.costs_bps.base)
+    mm = mr[(mr["date"] == nxt) & (mr["method"] == method) & (mr["cost_bps"] == base_c) & (mr["haircut"] == "base")]
+    method_ret = _f(mm["ret"].iloc[0]) if len(mm) else None
+    qr = pd.read_parquet(d / "quintile_returns.parquet")
+    qm = qr[(qr["date"] == t) & (qr["factor"] == "mom")]
+    ew_ret = _f(qm["ew"].iloc[0]) if len(qm) else None
+
+    # ---- why (Thai) ------------------------------------------------------------------------------
+    lines = []
+    if not score or not bool(score.get("priced")):
+        why = urow.get("missing_reason")
+        lines.append("ไม่มีราคา ณ วันนั้น จึงไม่ได้ให้คะแนนและไม่ถูกซื้อ"
+                     + (f": {MISSING_REASONS.get(why, why)}" if isinstance(why, str) and why else ""))
+    else:
+        need = {"mom": cfg.factors.momentum.min_obs, "lv": cfg.factors.low_vol.min_obs}
+        for f in ("mom", "lv"):
+            name = _FNAME[f]
+            if not bool(score.get(f"{f}_eligible")):
+                lines.append(f"{name}: ข้อมูลไม่พอ (มีผลตอบแทน {int(score.get(f'{f}_n') or 0)} วัน ต้องการ {need[f]}) "
+                             "จึงไม่ได้คะแนนจากกฎนี้")
+                continue
+            q, pct = int(score[f"{f}_q"]), float(score[f"{f}_pct"])
+            held = bool(score.get(f"hold_{f}"))
+            lines.append(f"{name}: อันดับ {pct:.1f} จาก 100 อยู่กลุ่ม {q} → "
+                         + (f"ซื้อเข้าพอร์ต {name}" if held else "ไม่ถูกซื้อเข้าพอร์ตนี้ (ซื้อเฉพาะกลุ่ม 5)"))
+        if not (score.get("hold_mom") or score.get("hold_lv")):
+            lines.append("สรุป: ไม่ถูกซื้อเดือนนี้ เพราะไม่อยู่กลุ่ม 5 ของกฎใดเลย")
+    reason = "\n".join(lines)
+
+    wl = []
+    if w_mom is None:
+        wl.append("เดือนนี้ทั้งสองกฎมีหุ้นให้คะแนนไม่พอ จึงถือเงินสดทั้งหมด")
+    else:
+        if method == "static":
+            wl.append("static แบ่งเงินครึ่งต่อครึ่งทุกเดือน")
+        elif method == "market_only":
+            wl.append(f"market_only ดูสภาพตลาด: เดือนนี้ {STATE_DESC.get(srow['state'], srow['state'])}")
+        elif method == "factor_only":
+            wl.append("factor_only ดู RS63: " + ("ไม่มีค่า จึงใช้กลาง" if rs63 is None else
+                      f"{rs63:+.4f} ({'Momentum แรงกว่า' if rs63 > 0 else 'Low Vol แรงกว่า' if rs63 < 0 else 'เท่ากัน'})"))
+        else:
+            wl.append("both ใช้ค่าเฉลี่ยของ market_only กับ factor_only")
+        wl.append(f"ได้สัดส่วนเงิน Momentum {w_mom:.3f} และ Low Vol {1 - w_mom:.3f}")
+        parts = []
+        if score.get("hold_mom") and hold["mom"]:
+            parts.append(f"{w_mom:.3f} ÷ {hold['mom']} (พอร์ต Momentum)")
+        if score.get("hold_lv") and hold["lv"]:
+            parts.append(f"{1 - w_mom:.3f} ÷ {hold['lv']} (พอร์ต Low Vol)")
+        wl.append("น้ำหนักเป้าหมายของหุ้นนี้ = " + (" + ".join(parts) if parts else "0 (ไม่ได้อยู่ในพอร์ตใด)")
+                  + f" = {target_weight:.5f}")
+    return {
+        "run_id": metrics["run_id"], "period": metrics["period"], "cutoff": t, "trade_date": trade_date,
+        "month_end": nxt, "method": method, "id": sid, "raw_ticker": urow.get("raw_ticker"),
+        "state": srow["state"], "close": _f(srow["close"]), "sma200": _f(srow["sma200"]),
+        "vol_pct": _f(srow["vol_pct"]), "rs63": rs63, "data": data, "open_px": open_px,
+        "score": score, "n_mom": hold["mom"], "n_lv": hold["lv"], "reason": reason,
+        "w_mom": w_mom, "target_weight": target_weight, "weight_reason": "\n".join(wl), "trades": trades,
+        "stock_ret": stock_ret, "method_ret": method_ret, "ew_ret": ew_ret, "cost_bps": base_c,
+    }

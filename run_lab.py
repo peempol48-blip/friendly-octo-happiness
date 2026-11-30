@@ -253,19 +253,143 @@ def agent(
                                                       ("memo.md", "proposal.json", "review.json", "g4.json")})
 
 
-@app.command()
-def breakdown(fixture: bool = typer.Option(False, "--fixture")):
-    """Write by_year.csv (results per calendar year) for every existing run. Reads run files only; not a trial."""
-    from src.eval.by_year import write_by_year
+MODES = {"1": "view", "2": "demo", "3": "baseline"}
+MODE_TEXT = {
+    "view": "ดูผลจริงที่มีอยู่ (อ่านอย่างเดียว ไม่รันอะไรใหม่)",
+    "demo": "รันเดโมด้วยข้อมูลจำลองตั้งแต่ต้น (ไม่ใช้เน็ต ไม่แตะข้อมูลจริง)",
+    "baseline": "รัน baseline จริงใหม่จาก snapshot เดิม (เพิ่ม trial ใน ledger)",
+}
+
+
+def free_port(start: int = 8502, tries: int = 30) -> int:
+    """First port from `start` that nothing listens on and that this process can bind."""
+    import socket
+
+    for p in range(start, start + tries):
+        with socket.socket() as c:
+            c.settimeout(0.2)
+            if c.connect_ex(("127.0.0.1", p)) == 0:
+                continue
+        with socket.socket() as s:
+            try:
+                s.bind(("127.0.0.1", p))
+            except OSError:
+                continue
+        return p
+    raise RuntimeError(f"no free port in {start}..{start + tries - 1}")
+
+
+def _step(args: list[str]) -> None:
+    import os
+    import subprocess
+
+    from src.paths import REPO
+
+    typer.echo(f"\n> run_lab.py {' '.join(args)}")
+    rc = subprocess.call([sys.executable, str(REPO / "run_lab.py"), *args], cwd=REPO, env=dict(os.environ))
+    if rc != 0:
+        _fail(f"step failed (exit {rc}): run_lab.py {' '.join(args)}")
+
+
+def _show_runs(fixture: bool) -> None:
     from src.paths import get_paths
+    from src.runs import RunLookupError, latest_pair
 
     paths = get_paths(fixture)
-    n = 0
-    for d in sorted(paths.runs.glob("*")):
-        if (d / "quintile_returns.parquet").exists() and (d / "ic_series.parquet").exists():
-            write_by_year(d)
-            n += 1
-    typer.echo(f"by_year.csv written for {n} runs under {paths.runs}")
+    try:
+        tr, va = latest_pair(paths)
+    except RunLookupError:
+        _fail("ยังไม่มีผลจริงให้ดู: เลือกโหมด 3 (baseline) เพื่อรันจาก snapshot หรือโหมด 2 (demo) เพื่อลองกับข้อมูลจำลอง")
+    gates_p = va["dir"] / "gates.json"
+    typer.echo(f"\nผลที่หน้าเว็บจะแสดง ({'ข้อมูลจำลอง' if fixture else 'ข้อมูลจริง'}):")
+    typer.echo(f"  train run      : {tr['run_id']}   ({tr['dir']})")
+    typer.echo(f"  validation run : {va['run_id']}   ({va['dir']})")
+    if gates_p.exists():
+        g = json.loads(gates_p.read_text(encoding="utf-8"))
+        typer.echo(f"  gates          : G0 {'PASS' if g['G0']['pass'] else 'FAIL'}, "
+                   f"G1 MOM {'PASS' if g['G1']['mom']['pass'] else 'FAIL'}, "
+                   f"G1 LV {'PASS' if g['G1']['lv']['pass'] else 'FAIL'}, G3a {'PASS' if g['G3a']['pass'] else 'FAIL'}")
+    agents = sorted(p.parent.name for p in paths.runs.glob("*/proposal.json")
+                    if json.loads(p.read_text(encoding="utf-8")).get("parent_run_id") == va["run_id"])
+    typer.echo(f"  agent run      : {agents[-1] if agents else 'ยังไม่มีสำหรับ validation run นี้ (run_lab.py agent)'}")
+
+
+def _launch(source: str, port: int, no_app: bool) -> None:
+    import os
+    import subprocess
+
+    from src.paths import REPO
+
+    if no_app:
+        typer.echo("\n(--no-app: ไม่เปิดหน้าเว็บ)")
+        return
+    p = free_port(port)
+    typer.echo(f"\nเปิดหน้าเว็บที่ http://localhost:{p}   (ปิดด้วย Ctrl+C ในหน้าต่างนี้)")
+    env = {**os.environ, "FACTOR_LAB_APP_SOURCE": source}
+    rc = subprocess.call([sys.executable, "-m", "streamlit", "run", str(REPO / "app.py"), "--server.port", str(p),
+                          "--server.headless", "false", "--browser.gatherUsageStats", "false"], cwd=REPO, env=env)
+    raise typer.Exit(rc)
+
+
+@app.command("open")
+def open_lab(
+    mode: str = typer.Option(None, "--mode", help="view | demo | baseline; without it a menu asks"),
+    yes: bool = typer.Option(False, "--yes", help="baseline: do not ask before adding ledger trials"),
+    port: int = typer.Option(8502, "--port", help="first port to try for the web app"),
+    no_app: bool = typer.Option(False, "--no-app", help="do the steps but do not start the web app"),
+):
+    """One entry point: 1 view real results, 2 demo on synthetic data from scratch, 3 new real baseline."""
+    if mode is None:
+        typer.echo("S&P 500 Factor Lab — เลือกสิ่งที่จะทำ")
+        for k, m in MODES.items():
+            typer.echo(f"  {k}) {MODE_TEXT[m]}")
+        mode = MODES.get(typer.prompt("พิมพ์ 1, 2 หรือ 3").strip(), "")
+    mode = MODES.get(mode, mode)
+    if mode not in MODE_TEXT:
+        _fail("mode must be view, demo or baseline (or 1, 2, 3)")
+    typer.echo(f"\nโหมด: {MODE_TEXT[mode]}")
+    if mode == "view":
+        _show_runs(fixture=False)
+        _launch("real", port, no_app)
+    elif mode == "demo":
+        for args in (["fetch", "--fixture"], ["build", "--fixture"], ["backtest", "--period", "train", "--fixture"],
+                     ["backtest", "--period", "validation", "--fixture"], ["gates", "--latest", "--fixture"],
+                     ["agent", "--fixture", "--provider", "mock"], ["breakdown", "--fixture"]):
+            _step(args)
+        _show_runs(fixture=True)
+        _launch("fixture", port, no_app)
+    else:
+        _guard_real(False)
+        if not yes and not typer.confirm("รัน backtest จริง train และ validation ใหม่ ทุกครั้งจะถูกนับเป็น trial ใน ledger "
+                                         "(ทำให้ DSR เข้มขึ้น) และใช้เวลาหลายนาที ทำต่อไหม?", default=False):
+            _fail("ยกเลิกแล้ว ไม่ได้รันอะไร", code=1)
+        for args in (["backtest", "--period", "train"], ["backtest", "--period", "validation"], ["gates", "--latest"],
+                     ["breakdown"]):
+            _step(args)
+        _show_runs(fixture=False)
+        _launch("real", port, no_app)
+
+
+@app.command()
+def breakdown(fixture: bool = typer.Option(False, "--fixture")):
+    """Backfill by_year.csv, w_mom.parquet and stock_returns.parquet for existing runs (the files the app's
+    per-year view and month trace read). Reads run files and the dev panel only; never a new trial."""
+    from src.eval.by_year import write_by_year
+    from src.eval.trace_files import backfill_trace_files
+
+    paths, cfg = _ctx(fixture)
+    runs = [d for d in sorted(paths.runs.glob("*"))
+            if (d / "quintile_returns.parquet").exists() and (d / "run_manifest.json").exists()]
+    md, n_trace = None, 0
+    for d in runs:
+        write_by_year(d)
+        if not ((d / "w_mom.parquet").exists() and (d / "stock_returns.parquet").exists()):
+            if md is None:
+                from src.engine import load_dev_data
+
+                md = load_dev_data(cfg, paths)
+            n_trace += len(backfill_trace_files(d, md))
+    typer.echo(f"by_year.csv written for {len(runs)} runs; {n_trace} trace files backfilled under {paths.runs}")
 
 
 mine_app = typer.Typer(no_args_is_help=True,

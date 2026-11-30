@@ -70,13 +70,14 @@ def evaluate(cfg, paths, md, core, port, period: str, methods: list, *, run_id: 
     states = core["states"].set_index("date")
 
     # ---- factor ranking metrics on forward returns ------------------------------------
-    ic_rows, q_rows = [], []
+    ic_rows, q_rows, sr_rows = [], [], []
     for k, t in enumerate(ts):
         t_next = ts[k + 1] if k + 1 < len(ts) else t_end
         g = by_date[t]
         elig = g[g["mom_eligible"] | g["lv_eligible"]]
         fwd = forward_returns(md.panel, elig["id"].tolist(), t, t_next, t_end, md.status, hc.base,
                               allow_holdout=md.allow_holdout)
+        sr_rows.append(pd.DataFrame({"date": t, "id": fwd.index, "fwd_ret": fwd.to_numpy(float)}))
         ew = float(np.nanmean(fwd.values)) if len(fwd) else float("nan")
         for f in ("mom", "lv"):
             ef = g[g[f"{f}_eligible"]].set_index("id")
@@ -245,7 +246,10 @@ def evaluate(cfg, paths, md, core, port, period: str, methods: list, *, run_id: 
     from src.config import config_hash
 
     metrics["config_hash"] = config_hash(cfg)
-    tables = {"ic_series": ic_df, "quintile_returns": q_df, "state_table": state_table}
+    from src.eval.trace_files import stock_returns_long
+
+    tables = {"ic_series": ic_df, "quintile_returns": q_df, "state_table": state_table,
+              "stock_returns": stock_returns_long(sr_rows)}
     return metrics, tables
 
 
