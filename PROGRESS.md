@@ -94,7 +94,8 @@ Left, and only the human can do it:
 - [ ] `hand_trace_verified`: recompute the 3 stocks in `reports/hand_trace/` (non-blocking; removes the banner)
 - [ ] optional: `agent_real_allowed: true` + an API key to use Claude/GPT instead of the mock
 - [ ] optional: supply `docs/MASTER_SPEC.md` and `docs/literature_mapping.md` (Q1, Q2)
-- [ ] optional, needs a prereg addendum: walk-forward evaluation year by year
+- [ ] optional: approve Addendum E6 in prereg.md (walk-forward method choice, placebo controls for mined
+  formulas, extra reporting; QUESTIONS Q9) and re-tag; the code is built after approval
 - [ ] last: write `holdout_plan.md`, tag `holdout-ready`, run `run_lab.py holdout` once (STOP M5)
 
 ### Extensions (only when the human asks)

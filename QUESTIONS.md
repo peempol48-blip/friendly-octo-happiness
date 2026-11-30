@@ -128,3 +128,10 @@ log it here, and continue. Each entry: **Ruling** — why — cost if wrong.
   accepted ticker map and coverage still describe this build. The first attempt (output redirected to a file)
   wrote everything and then crashed printing the Thai coverage banner under Windows cp1252; the CLI now
   switches stdout/stderr to UTF-8 (`configure_stdio`, test `tests/test_cli_stdio.py`).
+- **Q9. Approve Addendum E6 (please decide; 2026-11-30).** Draft in `prereg.md`: (E6.1) walk-forward choice of
+  weighting method, test years 2006–2018, new gate WF; (E6.2) placebo controls for mined formulas, new gate
+  G5p (beat the 95th percentile of 200 within-month permutations) plus a reported pass rate of 50 random
+  formulas; (E6.3) reporting only: minimum detectable IC, "not enough data" wording, DSR by family. No §2
+  value or existing gate changes. Ideas taken from the human's references (purged walk-forward CV; a noise
+  control feature). Nothing is built yet: once approved and re-tagged (together with Q7 and Q8 if wanted:
+  `git tag -f prereg-v1`), the code is written test-first on the fixture.

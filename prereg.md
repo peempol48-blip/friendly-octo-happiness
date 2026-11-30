@@ -150,3 +150,60 @@ real-data `run_lab.py mine ...` command refuses; the fixture works.
   a row `mined_factor_llm_error`. These rows also count in the N of the baseline DSR (stricter, never looser).
 - **Holdout.** E5 never reads the holdout. Taking a mined formula into the holdout is not covered by this
   addendum and would need its own amendment.
+
+## Addendum E6 (draft — needs human approval and re-tag)
+
+Requested by the human on 2026-11-30 after the per-year results (`by_year.csv`) showed that train
+(52 down-trend months of 119) and validation (12 of 96) are very different markets, and that a factor's IC
+in one year says almost nothing about the next. It is **not approved** until the human commits this section
+(edited if needed) and moves tag `prereg-v1` to that commit; until then no E6 command runs on real data.
+Nothing in §2 changes: the train / validation / holdout split, every gate G0–G5 and their thresholds stay as
+they are. E6 only **adds** tests and reports. The holdout is never read.
+
+### E6.1 Walk-forward choice of weighting method (adds gate WF)
+
+- **Question.** If, at the end of each year, we pick the weighting method with the best net Sharpe so far and
+  hold it for the next year, does that beat `static` out of sample? (A check of RQ3 that does not depend on
+  where the train/validation line is drawn.)
+- **Candidates.** `static`, `market_only`, `factor_only`, `both` (never `static_matched_*`, which is not
+  investable).
+- **Folds.** Expanding window. Selection data = holding months from 2001-01 to December of year Y; test =
+  the 12 holding months of Y+1. Y = 2005, …, 2017, so test years are 2006–2018 (13 folds, 156 months).
+- **Gap (purge).** The decision at the last trading day of December Y is held over January Y+1, so its
+  return belongs to the test year and is never used for selection. No other overlap exists (holding = 1 month).
+- **Inputs.** The monthly net returns at 7 bps, base haircut, already written by the existing train and
+  validation backtests of the same config hash. No new backtest is run.
+- **Statistic.** Monthly net excess return of the walk-forward choice minus that of `static`, over the 156
+  test months.
+- **WF passes when all hold:** mean difference > 0; paired circular block bootstrap (6-month blocks,
+  `evaluation.bootstrap.n` draws, seed = config seed + 601) one-sided p < 0.10; the mean difference is > 0 in
+  both halves (test years 2006–2012 and 2013–2018).
+- **Reported, never gated.** Which method was chosen each year; the same walk-forward for `market_only`
+  alone and `factor_only` alone against `static`.
+- **Trials.** One ledger row per walk-forward run: `experiment_type=walkforward_methods`,
+  `period=walkforward`, `net_sharpe_m` = monthly Sharpe of the difference series. Rows with
+  `period=walkforward` do not enter the N of the train or validation DSR.
+
+### E6.2 Placebo controls for mined formulas (adds G5p to G5)
+
+- **Question.** Is a G5 passer better than noise of the same shape, and better than random formulas?
+- **Permutation placebo (gate G5p).** For each G5 passer: keep its values at each date T, shuffle them across
+  the members priced at T (independently per T), and recompute the mean Rank IC's Newey–West t. Repeat 200
+  times with seed = config seed + the formula hash. **G5p passes when the passer's IC t is above the 95th
+  percentile of the 200 placebo t values.** A formula must pass G5 and G5p to enter the validation shortlist.
+- **Random-formula placebo (reported, never gated).** Once per snapshot, 50 formulas are drawn at random
+  from the formula language (same fields, operators and limits as E5; seed = config seed + 701), scored
+  exactly like mined formulas on train. The report shows how many pass G5. This is the pass rate of blind
+  search, the bar the LLM should beat.
+- **Trials.** Placebo evaluations are ledgered as `experiment_type=mined_placebo`. They can never be
+  selected, so they do not enter G5's N. They are never shown to the LLM.
+
+### E6.3 Reporting only (no gate changes)
+
+- **Minimum detectable IC.** For each factor and period, report 2 × std(monthly IC) / sqrt(months): the
+  mean IC needed for t ≈ 2. This says how large an effect the test could detect.
+- **Not enough data.** When a period lacks the months or episodes a gate needs (G3a: ≥ 24 months and
+  ≥ 3 episodes per state), the app and memos say "not enough data to decide" next to the gate result. The
+  gate itself still fails, as §2.8 says.
+- **DSR by family.** Next to each DSR used by a gate (N = all ledger trials in the period, unchanged), report
+  a diagnostic DSR with N = trials of the same family only (baseline methods; agent variants; mined formulas).
