@@ -696,6 +696,30 @@ def mine_report(
         typer.echo(f"  {e}  ->  alphalens report: {d}")
 
 
+@app.command("readme-table")
+def readme_table(fixture: bool = typer.Option(False, "--fixture", help="print the block for the fixture; never writes")):
+    """Rewrite the results block of README.md from the latest run pair, gates, survivorship and research session.
+    Reads run files only (train and validation); not a trial. With --fixture it only prints the block."""
+    from src.paths import REPO
+    from src.research.readme import readme_results_block, update_readme
+    from src.runs import RunLookupError
+
+    paths, cfg = _ctx(fixture)
+    try:
+        block = readme_results_block(cfg, paths)
+    except RunLookupError as e:
+        _fail(str(e))
+    if fixture:
+        typer.echo(block)
+        typer.echo("(fixture: README.md is not written)")
+        return
+    try:
+        changed = update_readme(REPO / "README.md", block)
+    except ValueError as e:
+        _fail(str(e))
+    typer.echo(f"README.md results block {'updated' if changed else 'already up to date'}")
+
+
 tickermap_app = typer.Typer(no_args_is_help=True,
                             help="Group the rename candidates for review. Only the human edits data/ticker_map.csv.")
 app.add_typer(tickermap_app, name="tickermap")

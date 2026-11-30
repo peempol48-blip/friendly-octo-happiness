@@ -121,7 +121,7 @@ first on the fixture, `uv run ruff check . && uv run pytest -q` green, tick, com
 - [x] 12 forward test: `forward record | score` — 2026-11-30: `forward/<YYYY-MM>/` (targets, members, meta), append-only `forward/ledger.csv`, `forward/scores.csv`; refuses before `holdout/.lock`; fixture-tested only, the Yahoo fetcher is untested until first real use
 - [x] 13 app: research tab, testability labels, post hoc panel — 2026-11-30: tab "วงจรวิจัยของ Agent" (steps, trace, lessons, report); labels beside G1 and G5 when survivor-only; folded post hoc panel; R28
 - [x] 14 ticker-map suggestions — 2026-11-30: `run_lab.py tickermap suggest` writes `data/ticker_map_suggested.csv` (groups one_to_one / many / no_gain); never writes ticker_map.csv
-- [ ] 15 English README, architecture, CI workflow, generated results block
+- [x] 15 English README, architecture, CI workflow, generated results block — 2026-11-30: README rewritten (results block from `run_lab.py readme-table`), `docs/ARCHITECTURE.md` (2 Mermaid diagrams), `.github/workflows/ci.yml` (not run yet: nothing pushed), Thai docs sections 4.6, 4.7 and the new tab
 - [ ] 16 final verification; one real `research` run if the tag carries the addenda
 
 Human steps:

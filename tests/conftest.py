@@ -79,4 +79,9 @@ def fx_pair(tmp_path_factory, fx_cfg):
     run_backtest(fx_cfg, paths, "train", log=lambda *_: None)
     run_backtest(fx_cfg, paths, "validation", log=lambda *_: None)
     tr, va = latest_pair(paths)
+    from src.data.survivorship import build_survivorship
+    from src.runs import write_gates_report
+
+    write_gates_report(fx_cfg, paths, tr, va)      # gates.json and diagnostics_posthoc.json, as `gates` writes them
+    build_survivorship(fx_cfg, paths)              # reports/survivorship.json, as `build` writes it
     return paths, tr, va
