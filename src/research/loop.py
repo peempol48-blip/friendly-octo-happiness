@@ -121,6 +121,11 @@ def _ctx(cfg, paths, log, cache):
     return cache["ctx"]
 
 
+def _cap(cfg, spent: float) -> float:
+    """USD one more LLM call may spend: the per-call cap, or what is left of the session budget."""
+    return max(min(cfg.agent.max_usd_per_call, cfg.mining.max_usd_per_session - spent), 0.0)
+
+
 def _mine(cfg, paths, d, state, roles, rounds, log, cache) -> dict:
     from src.agent.llm import ProposalError
     from src.mining.miner import _ledger_llm_error, build_miner_input
@@ -161,10 +166,9 @@ def _mine(cfg, paths, d, state, roles, rounds, log, cache) -> dict:
         if vetoed:                               # a vetoed formula was never tested; do not ask for it again
             inp["vetoed_by_critic"] = vetoed[-NEAR_MISS_MAX * 4:]
         log(f"round {rnd} ({fam}): asking {roles.miner.label} for up to {m.per_round} formulas ...")
-        cap = lambda: max(min(cfg.agent.max_usd_per_call, m.max_usd_per_session - spent), 0.0)  # noqa: E731
         try:
             tried = frozenset(hist["expr"].astype(str)) | frozenset(v["expression"] for v in vetoed)
-            factors, cost = roles.miner.propose_factors(inp, cfg, cap(), tried=tried)
+            factors, cost = roles.miner.propose_factors(inp, cfg, _cap(cfg, spent), tried=tried)
         except ProposalError as e:
             spent += e.cost
             _ledger_llm_error(cfg, paths, sdir.name, rnd, roles.miner, e.cost, str(e))
@@ -184,7 +188,7 @@ def _mine(cfg, paths, d, state, roles, rounds, log, cache) -> dict:
                   "source": roles.miner.label, "round": rnd, "family": fam, "llm_cost_usd": cost / len(factors)}
                  for f in factors]
         known = set(hist["canonical"].dropna().astype(str)) if "canonical" in hist.columns else set()
-        verdicts, c_cost = roles.critic.review(items, known, cfg, cap())
+        verdicts, c_cost = roles.critic.review(items, known, cfg, _cap(cfg, spent))
         spent += c_cost
         keep = []
         for it, v in zip(items, verdicts, strict=True):
@@ -205,7 +209,7 @@ def _mine(cfg, paths, d, state, roles, rounds, log, cache) -> dict:
                 _trace(d, round=rnd, role="evaluator", family=fam, formula=r["expr"], hypothesis=r.get("hypothesis", ""),
                        verdict=("G5 PASS" if r["g5_pass"] else "G5 FAIL") if ok else r["status"],
                        reason=(r["g5_reasons"] if ok else r["reason"]) or "")
-        lesson, a_cost = roles.analyst.summarize(round_rows, lessons, cfg, cap())
+        lesson, a_cost = roles.analyst.summarize(round_rows, lessons, cfg, _cap(cfg, spent))
         spent += a_cost
         with lessons_p.open("a", encoding="utf-8", newline="\n") as fh:
             fh.write(f"- Round {rnd} ({fam}): {lesson}\n")

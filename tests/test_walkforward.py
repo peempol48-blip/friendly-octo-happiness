@@ -80,16 +80,19 @@ def test_second_call_adds_no_ledger_row_and_train_n_is_untouched(fx_pair, fx_cfg
     paths, tr, va = fx_pair
     n_train = trials_in_period(paths.ledger, "train")[0]
     n_val = trials_in_period(paths.ledger, "validation")[0]
+    # fx_pair is shared: another test may already have run the walk-forward of this pair
     before = len(read_ledger(paths.ledger))
     res = walk_forward(fx_cfg, paths, tr, va)
     led = read_ledger(paths.ledger)
-    assert len(led) == before + 1
-    row = led.iloc[-1]
-    assert (row["experiment_type"], row["period"]) == ("walkforward_methods", "walkforward")
-    assert float(row["net_sharpe_m"]) == pytest.approx(res["sharpe_diff_m"])
+    assert len(led) == before + (0 if res["reused"] else 1)
+    rows = led[(led["experiment_type"] == "walkforward_methods")
+               & (led["run_id"] == f"wf_{tr['run_id']}__{va['run_id']}")]
+    assert len(rows) == 1 and rows.iloc[0]["period"] == "walkforward"            # one row per run pair, ever
+    assert float(rows.iloc[0]["net_sharpe_m"]) == pytest.approx(res["sharpe_diff_m"])
     assert res["test_years"] == ["2017", "2018", "2019"] and (res["dir"] / "result.json").exists()
+    n_now = len(read_ledger(paths.ledger))
     again = walk_forward(fx_cfg, paths, tr, va)
-    assert len(read_ledger(paths.ledger)) == before + 1 and again["reused"] is True
+    assert len(read_ledger(paths.ledger)) == n_now and again["reused"] is True
     assert again["mean_diff"] == res["mean_diff"]
     assert trials_in_period(paths.ledger, "train")[0] == n_train
     assert trials_in_period(paths.ledger, "validation")[0] == n_val
