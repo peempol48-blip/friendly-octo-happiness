@@ -51,7 +51,7 @@ def trial_counts(ledger: pd.DataFrame, period: str) -> dict:
     sub = ledger[ledger["period"] == period]
     keys = [k for k in DISTINCT_KEYS if k in sub.columns]
     return {"n_trials_raw": int(len(sub)),
-            "n_trials_distinct": int(len(sub.fillna("").astype({k: str for k in keys}).drop_duplicates(keys)))}
+            "n_trials_distinct": int(len(sub[keys].astype(str).drop_duplicates()))}
 
 
 def min_detectable_ic(ic) -> float:

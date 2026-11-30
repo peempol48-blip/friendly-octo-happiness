@@ -1,5 +1,5 @@
 @echo off
-rem S&P 500 Factor Lab - one entry point. Double-click, or: start_lab.bat view ^| demo ^| baseline
+rem S&P 500 Factor Lab - one entry point. Double-click, or: start_lab.bat view ^| demo ^| baseline ^| research
 setlocal
 cd /d "%~dp0"
 where uv >nul 2>nul

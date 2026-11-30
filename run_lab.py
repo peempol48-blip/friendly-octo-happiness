@@ -247,11 +247,12 @@ def agent(
                                                       ("memo.md", "proposal.json", "review.json", "g4.json")})
 
 
-MODES = {"1": "view", "2": "demo", "3": "baseline"}
+MODES = {"1": "view", "2": "demo", "3": "baseline", "4": "research"}
 MODE_TEXT = {
     "view": "ดูผลจริงที่มีอยู่ (อ่านอย่างเดียว ไม่รันอะไรใหม่)",
-    "demo": "รันเดโมด้วยข้อมูลจำลองตั้งแต่ต้น (ไม่ใช้เน็ต ไม่แตะข้อมูลจริง)",
-    "baseline": "รัน baseline จริงใหม่จาก snapshot เดิม (เพิ่ม trial ใน ledger)",
+    "demo": "รันเดโมด้วยข้อมูลจำลองตั้งแต่ต้น รวมวงจรวิจัยของ agent (ไม่ใช้เน็ต ไม่แตะข้อมูลจริง)",
+    "baseline": "รัน baseline จริงจาก snapshot เดิม (ใช้คู่รันเดิมถ้า config ไม่เปลี่ยน)",
+    "research": "รันวงจรวิจัยของ agent บนข้อมูลจริง: baseline, ค้นหาสูตร, ยืนยัน, รายงาน (เพิ่ม trial ใน ledger)",
 }
 
 
@@ -327,7 +328,7 @@ def _launch(source: str, port: int, no_app: bool) -> None:
 
 @app.command("open")
 def open_lab(
-    mode: str = typer.Option(None, "--mode", help="view | demo | baseline; without it a menu asks"),
+    mode: str = typer.Option(None, "--mode", help="view | demo | baseline | research; without it a menu asks"),
     yes: bool = typer.Option(False, "--yes", help="baseline: do not ask before adding ledger trials"),
     port: int = typer.Option(8502, "--port", help="first port to try for the web app"),
     no_app: bool = typer.Option(False, "--no-app", help="do the steps but do not start the web app"),
@@ -339,21 +340,30 @@ def open_lab(
         typer.echo("S&P 500 Factor Lab — เลือกสิ่งที่จะทำ")
         for k, m in MODES.items():
             typer.echo(f"  {k}) {MODE_TEXT[m]}")
-        mode = MODES.get(typer.prompt("พิมพ์ 1, 2 หรือ 3").strip(), "")
+        mode = MODES.get(typer.prompt("พิมพ์ 1, 2, 3 หรือ 4").strip(), "")
     mode = MODES.get(mode, mode)
     if mode not in MODE_TEXT:
-        _fail("mode must be view, demo or baseline (or 1, 2, 3)")
+        _fail("mode must be view, demo, baseline or research (or 1, 2, 3, 4)")
     typer.echo(f"\nโหมด: {MODE_TEXT[mode]}")
     if mode == "view":
         _show_runs(fixture=False)
         _launch("real", port, no_app)
     elif mode == "demo":
-        for args in (["fetch", "--fixture"], ["build", "--fixture"], ["backtest", "--period", "train", "--fixture"],
-                     ["backtest", "--period", "validation", "--fixture"], ["gates", "--latest", "--fixture"],
+        for args in (["fetch", "--fixture"], ["build", "--fixture"],
+                     ["research", "--fixture", "--provider", "mock"],          # baseline, gates and the agent loop
                      ["agent", "--fixture", "--provider", "mock"], ["breakdown", "--fixture"]):
             _step(args)
         _show_runs(fixture=True)
         _launch("fixture", port, no_app)
+    elif mode == "research":
+        _guard_sections(False, RESEARCH_SECTIONS)
+        if not yes and not typer.confirm("รันวงจรวิจัยบนข้อมูลจริง ทุกสูตรที่ทดสอบถูกนับเป็น trial ใน ledger "
+                                         "และใช้เวลาหลายนาที ทำต่อไหม?", default=False):
+            _fail("ยกเลิกแล้ว ไม่ได้รันอะไร", code=1)
+        _step(["research", "--yes"])
+        _step(["breakdown"])
+        _show_runs(fixture=False)
+        _launch("real", port, no_app)
     else:
         _guard_real(False)
         from src.runs import reusable_pair
@@ -419,6 +429,62 @@ def walkforward(fixture: bool = typer.Option(False, "--fixture")):
                   cfg.data.snapshot_id, started, outputs={"result.json": d / "result.json"},
                   extra={"train_run_id": tr["run_id"], "validation_run_id": va["run_id"]})
     typer.echo(f"outputs: {d}  (result.json); ledger: {paths.ledger}")
+
+
+RESEARCH_SECTIONS = ("Addendum E5", "Addendum E6", "Addendum E7")
+STEP_TH = {"data_check": "ตรวจข้อมูล", "baseline": "baseline และ gates", "mine": "วนรอบค้นหาสูตร",
+           "placebo": "สูตรสุ่มเทียบ", "confirm": "ยืนยันบน validation", "walkforward": "walk-forward",
+           "report": "รายงาน"}
+STATUS_TH = {"done": "เสร็จ", "skipped": "ข้าม", "failed": "ล้ม"}
+
+
+@app.command()
+def research(
+    provider: str = typer.Option(None, "--provider",
+                                 help="anthropic (Claude) | openai (GPT) | mock; default: agent.provider in the config"),
+    rounds: int = typer.Option(None, "--rounds", help="mining rounds this session (default research.rounds)"),
+    resume: str = typer.Option(None, "--resume", help="session id, or `latest` for the newest unfinished session"),
+    yes: bool = typer.Option(False, "--yes", help="real data: do not ask before adding ledger trials"),
+    fixture: bool = typer.Option(False, "--fixture"),
+):
+    """E7 research loop: data check, baseline, propose/critique/test/learn rounds, placebo, validation confirm,
+    walk-forward, report. A finished step never runs again; --resume continues a session."""
+    if provider is not None and provider not in ("anthropic", "openai", "mock"):
+        _fail(f"unknown --provider {provider!r}: use anthropic, openai or mock")
+    _guard_sections(fixture, RESEARCH_SECTIONS)
+    from src.checkpoints import load_checks
+    from src.manifest import utc_now
+    from src.research.loop import ResearchError, load_state, run_research
+
+    if not fixture and not yes and not resume and not typer.confirm(
+            "รันวงจรวิจัยบนข้อมูลจริง ทุกสูตรที่ทดสอบถูกนับเป็น trial ใน ledger ทำต่อไหม?", default=False):
+        _fail("ยกเลิกแล้ว ไม่ได้รันอะไร", code=1)
+    started = utc_now()
+    paths, cfg = _ctx(fixture)
+    typer.echo("วงจรวิจัยของ agent (" + ("ข้อมูลจำลอง" if fixture else "ข้อมูลจริง") + ")")
+    try:
+        d = run_research(cfg, paths, load_checks(paths.human_checks), provider=provider, rounds=rounds,
+                         resume=resume, log=typer.echo)
+    except ResearchError as e:
+        _fail(str(e))
+    st = load_state(d)
+    if st["mock"]:
+        typer.echo(f"MOCK: บทบาท AI ทั้งหมดเป็นตัวจำลอง ไม่ได้เรียก LLM ({st['why_mock']})")
+    else:
+        typer.echo(f"proposer {st['proposer']}; critic {st['critic']}; analyst {st['analyst']}")
+    from src.research.loop import STEPS
+
+    for name in STEPS:
+        s = st["steps"][name]
+        why = s["detail"].get("reason", "") if s["status"] == "skipped" else ""
+        typer.echo(f"  {STEP_TH.get(name, name)}: {STATUS_TH.get(s['status'], s['status'])}" + (f" ({why})" if why else ""))
+    mine = st["steps"]["mine"]["detail"]
+    typer.echo(f"สูตรที่ทดสอบ {mine['n_candidates']} สูตร ผ่าน G5 {mine['n_passed']} สูตร ถูกผู้วิจารณ์ยับยั้ง {mine['n_vetoed']} สูตร; "
+               f"LLM cost {mine['spent_usd']:.4f} USD")
+    outs = {n: d / n for n in ("state.json", "trace.jsonl", "lessons.md", "report.md") if (d / n).exists()}
+    _manifest(d / "run_manifest.json", "research" + (" --fixture" if fixture else ""), cfg, cfg.data.snapshot_id,
+              started, outputs=outs, extra={"session_id": st["session_id"]})
+    typer.echo(f"outputs: {d}  (report.md, state.json, trace.jsonl, lessons.md); ledger: {paths.ledger}")
 
 
 @app.command()

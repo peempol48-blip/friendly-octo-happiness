@@ -32,6 +32,8 @@ def test_demo_builds_everything_from_scratch_and_view_reads_it(tmp_path):
         for f in ("metrics.json", "by_year.csv", "w_mom.parquet", "stock_returns.parquet"):
             assert (d / f).exists(), (i, f)
     assert "MOCK" in out
+    states = list((root / "runs" / "research").glob("*/state.json"))       # the demo runs the agent's research loop
+    assert len(states) == 1 and (states[0].parent / "report.md").exists()
     # mode 1 only reads: point the real root at the demo results
     code, out2 = _run(["--mode", "view"], FACTOR_LAB_REAL_ROOT=str(root))
     assert code == 0, out2
