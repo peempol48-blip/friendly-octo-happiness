@@ -162,11 +162,12 @@ def test_home_tab_answers_first(app_root, monkeypatch, fx_cfg):
     import json
 
     from src.app_model import MINING_TAB, fmt_value, headline_table, verdicts
+    from src.app_text import RESEARCH_TAB
     from src.runs import load_metrics
 
     root, tr, va, ag = app_root
     at = _run_app(root, monkeypatch)
-    assert [t.label for t in at.tabs] == [*HOME_TABS, MINING_TAB, "คำศัพท์"]
+    assert [t.label for t in at.tabs] == [*HOME_TABS, MINING_TAB, RESEARCH_TAB, "คำศัพท์"]   # E7 added one tab
     train, validation, variant = load_metrics(tr.run_dir), load_metrics(va.run_dir), load_metrics(ag.run_dir)
     gp = va.run_dir / "gates.json"
     gates = json.loads(gp.read_text(encoding="utf-8")) if gp.exists() else None

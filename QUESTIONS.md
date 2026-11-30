@@ -171,3 +171,9 @@ log it here, and continue. Each entry: **Ruling** — why — cost if wrong.
   most 600 characters; a lesson that breaks this is replaced by a sentence built from the round's counts.
   (e) The mock critic vetoes only an exact duplicate (same canonical form) of a formula already tried or
   repeated in the batch; a formula that does not parse is left to the evaluator, which rejects and ledgers it.
+- **R28. E7 app tab (2026-11-30).** The app has one more tab, "วงจรวิจัยของ Agent" (newest research session:
+  step statuses, round-by-round trace, lessons, the English report). `test_home_tab_answers_first` lists the
+  tabs exactly, so its expected list gained that tab; nothing else in the test changed. The "not testable"
+  label is shown beside G1 (tab กฎเลือกหุ้นได้ผลไหม) and G5 (tab AI หาสูตรใหม่) only when
+  `reports/survivorship.json` says `survivor_only`. The post hoc numbers sit in a folded panel of the tab
+  ปรับตามตลาดช่วยไหม with the label "คิดเพิ่มหลังเห็นผล ไม่ใช่เกณฑ์".

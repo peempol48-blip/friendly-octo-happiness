@@ -119,7 +119,7 @@ first on the fixture, `uv run ruff check . && uv run pytest -q` green, tick, com
 - [x] 10 research loop: step machine, resume, `research` command, launcher mode — 2026-11-30: `run_lab.py research [--resume]`, `start_lab.bat research` (mode 4), demo runs the loop; state in `runs/research/<session>/`; vetoed formulas traced, not trials
 - [x] 11 research report rendered from result files — 2026-11-30: `runs/research/<session>/report.md` (English); template has no number of its own (`check_template`), unresolved placeholders are an error
 - [x] 12 forward test: `forward record | score` — 2026-11-30: `forward/<YYYY-MM>/` (targets, members, meta), append-only `forward/ledger.csv`, `forward/scores.csv`; refuses before `holdout/.lock`; fixture-tested only, the Yahoo fetcher is untested until first real use
-- [ ] 13 app: research tab, testability labels, post hoc panel
+- [x] 13 app: research tab, testability labels, post hoc panel — 2026-11-30: tab "วงจรวิจัยของ Agent" (steps, trace, lessons, report); labels beside G1 and G5 when survivor-only; folded post hoc panel; R28
 - [ ] 14 ticker-map suggestions
 - [ ] 15 English README, architecture, CI workflow, generated results block
 - [ ] 16 final verification; one real `research` run if the tag carries the addenda
