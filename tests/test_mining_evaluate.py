@@ -80,3 +80,41 @@ def test_causality_check_passes_and_catches_a_leak(tiny, monkeypatch):
 
     monkeypatch.setattr(ev, "_tail", leaky_tail)
     assert causality_ok(p, node, ids_by_t, ts, n=3, seed=1) is False
+
+
+# ---- restatement invariance (prereg Addendum E5 "Causality check, extended") ------------------------------
+SHORT_UNITLESS = [
+    "-ts_sum(ret, 5)", "adj_close / delay(adj_close, 5) - 1", "volume / ts_mean(volume, 10)",
+    "ts_rank(adj_high, 10)", "-ts_corr(adj_close, volume, 10)",
+    "(adj_close - ts_min(adj_low, 20)) / (ts_max(adj_high, 20) - ts_min(adj_low, 20))",
+    "rank(adj_close / ts_mean(adj_close, 10))", "sign(delta(adj_close, 5))", "log(adj_high / adj_low)",
+    "adj_close * volume / ts_mean(adj_close * volume, 10)", "ts_zscore(volume, 10)",
+]
+
+
+@pytest.mark.parametrize("expr", ["rank(adj_close)", "adj_close * volume", "ts_mean(volume, 5)", "adj_close + 1"])
+def test_restatement_check_fails_on_a_level_formula(tiny, expr):
+    from src.mining.evaluate import restatement_ok
+
+    p, dates = tiny
+    ts = list(dates[25:35])
+    assert restatement_ok(p, parse(expr), {t: IDS for t in ts}, ts, n=3, seed=1) is False
+
+
+@pytest.mark.parametrize("expr", SHORT_UNITLESS)
+def test_restatement_check_passes_unitless(tiny, expr):
+    from src.mining.evaluate import restatement_ok
+
+    p, dates = tiny
+    ts = list(dates[25:35])
+    assert factor_at(p.view(ts[0]), IDS, parse(expr)).notna().all()   # the comparison is not over NaNs
+    assert restatement_ok(p, parse(expr), {t: IDS for t in ts}, ts, n=3, seed=1) is True
+
+
+def test_restatement_check_leaves_the_panel_untouched(tiny):
+    from src.mining.evaluate import restatement_ok
+
+    p, dates = tiny
+    before = p.wide("adj_close").copy()
+    restatement_ok(p, parse("rank(adj_close)"), {dates[30]: IDS}, [dates[30]], n=1, seed=5)
+    pd.testing.assert_frame_equal(p.wide("adj_close"), before)

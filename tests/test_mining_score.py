@@ -140,3 +140,16 @@ def test_cli_mine_eval_fixture(planted, monkeypatch):
     assert r.exit_code == 0, r.output
     assert "G5" in r.output
     assert SimpleNamespace is not None and isinstance(load_candidates(planted), pd.DataFrame)
+
+
+def test_score_reports_false_when_restatement_fails(fx_built, fx_cfg, monkeypatch):
+    """The G5 "causality" check is causality_ok AND restatement_ok (prereg Addendum E5, extended check)."""
+    from src.mining.dsl import parse
+    from src.mining.pipeline import prepare
+    from src.mining.score import score_candidate
+
+    ctx = prepare(fx_cfg, fx_built, log=lambda *_: None)
+    node = parse("-ts_sum(ret, 21)")
+    assert score_candidate(ctx, node, seed=1)["causality"] is True
+    monkeypatch.setattr("src.mining.score.restatement_ok", lambda *a, **k: False, raising=False)
+    assert score_candidate(ctx, node, seed=1)["causality"] is False

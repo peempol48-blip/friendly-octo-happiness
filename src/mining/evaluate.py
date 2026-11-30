@@ -146,3 +146,52 @@ def causality_ok(panel, node: Node, ids_by_t: dict, ts: list, n: int, seed: int)
         if not np.array_equal(before.to_numpy(), after.to_numpy(), equal_nan=True):
             return False
     return True
+
+
+PRICE_FIELDS = ("adj_close", "adj_open", "adj_high", "adj_low")
+
+
+def _rescaled_panel(panel, fields: set[str], rng):
+    """A shallow copy of `panel` in which every stock's whole price history is multiplied by one power of two
+    and its whole volume history by another (what a later split or dividend does to back-adjusted data)."""
+    from src.pit import Panel
+
+    p = Panel.__new__(Panel)
+    p.holdout_start = panel.holdout_start
+    p.allow_holdout = panel.allow_holdout
+    p._long = panel._long
+    p.dates = panel.dates
+    p.ids = panel.ids
+    p._wide = {}
+    n_ids = len(panel.ids)
+    kp, kv = rng.integers(-3, 4, size=n_ids), rng.integers(-3, 4, size=n_ids)
+    for k in (kp, kv):
+        if n_ids > 1 and (k == k[0]).all():
+            k[0] = k[0] + 1 if k[0] < 3 else k[0] - 1      # one common factor would hide a cross-sectional leak
+    for f in fields:
+        scale = 2.0 ** (kv if f == "volume" else kp)
+        p._wide[f] = panel.wide(f) * scale[None, :]
+    return p
+
+
+def restatement_ok(panel, node: Node, ids_by_t: dict, ts: list, n: int, seed: int) -> bool:
+    """Values at T must not change when each stock's whole price and volume history is rescaled by per-stock
+    constants (prereg Addendum E5, "Causality check, extended"). Back-adjusted prices and volumes dated T
+    already contain every later split and dividend, so a formula whose value depends on the level of a
+    series ranks stocks partly by their future corporate actions. Checked at n seeded dates."""
+    if not ts:
+        return True
+    rng = np.random.default_rng(seed)
+    picks = sorted(rng.choice(len(ts), size=min(n, len(ts)), replace=False))
+    fields = {"adj_close" if f == "ret" else f for f in fields_used(node)}
+    for k in picks:
+        t = ts[int(k)]
+        ids = ids_by_t[t]
+        before = factor_at(panel.view(t), ids, node).to_numpy()
+        after = factor_at(_rescaled_panel(panel, fields, rng).view(t), ids, node).to_numpy()
+        if not np.array_equal(np.isnan(before), np.isnan(after)):
+            return False
+        ok = ~np.isnan(before)
+        if not np.allclose(after[ok], before[ok], rtol=1e-9, atol=0.0):
+            return False
+    return True

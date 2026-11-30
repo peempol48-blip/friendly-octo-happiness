@@ -110,7 +110,7 @@ first on the fixture, `uv run ruff check . && uv run pytest -q` green, tick, com
 - [x] 1 prereg addendum drafts (E5 revised, E7), this section, `require_prereg_sections` — 2026-11-30: drafts in prereg.md (E5 unit rule, E7.1–E7.5), QUESTIONS Q10; guard names every missing section
 - [x] 2 config `research:`; unitless mock formulas — 2026-11-30: `ResearchCfg` (7 keys); config hash changes, so the next real baseline is a new pair
 - [x] 3 DSL unit rule (price and volume levels only inside same-stock ratios) — 2026-11-30: `unit()` in dsl.py, 15 level formulas rejected and 14 unitless accepted in tests; stored level passes ignored; R25
-- [ ] 4 restatement invariance check
+- [x] 4 restatement invariance check — 2026-11-30: `restatement_ok` fails on 4 planted level formulas, passes 11 unitless ones; part of the G5 causality check
 - [ ] 5 survivorship diagnostics and the "not testable" label
 - [ ] 6 post hoc diagnostics, E6.3 reporting, baseline reuse
 - [ ] 7 E6.1 walk-forward method choice, gate WF

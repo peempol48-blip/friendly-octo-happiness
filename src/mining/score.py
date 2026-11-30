@@ -20,7 +20,7 @@ from src.engine import _eq, _rebalances, decision_dates, sim_inputs
 from src.eval.robust import nw_t, sharpe
 from src.eval.univariate import forward_returns, ic_summary, spearman_ic
 from src.execution import simulate
-from src.mining.evaluate import causality_ok, factor_at
+from src.mining.evaluate import causality_ok, factor_at, restatement_ok
 from src.signals import quintiles, score_month
 
 
@@ -145,7 +145,8 @@ def score_candidate(ctx: ScoreContext, node, seed: int, others: dict | None = No
         "corr": {"mom": _mean("corr_mom"), "lv": _mean("corr_lv"), **{o: _mean(f"corr_{o}") for o in others}},
         "coverage": float(series["coverage"].mean()),
         "turnover": float(to.mean()) if len(to) else float("nan"),
-        "causality": bool(causality_ok(ctx.md.panel, node, ctx.members, ctx.ts,
-                                       cfg.mining.causality_checks, seed)),
+        "causality": bool(causality_ok(ctx.md.panel, node, ctx.members, ctx.ts, cfg.mining.causality_checks, seed)
+                          and restatement_ok(ctx.md.panel, node, ctx.members, ctx.ts,
+                                             cfg.mining.causality_checks, seed)),
         "series": series,
     }
