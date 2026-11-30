@@ -99,6 +99,9 @@ def build(fixture: bool = typer.Option(False, "--fixture", help="Build from the 
     except BuildError as e:
         _fail(str(e))
     summary = build_coverage(cfg, paths)
+    from src.data.survivorship import build_survivorship
+
+    surv = build_survivorship(cfg, paths)
     outs = {n: paths.processed / n for n in ("panel_dev.parquet", "universe.parquet", "calendar.parquet",
                                              "price_status.parquet", "build_manifest.json")}
     outs["coverage_report.csv"] = paths.reports / "coverage_report.csv"
@@ -108,6 +111,9 @@ def build(fixture: bool = typer.Option(False, "--fixture", help="Build from the 
     typer.echo(f"outputs: {paths.processed}")
     typer.echo(f"coverage: {paths.reports / 'coverage_report.html'}"
                + (f"  [banner: {summary['banner_text']}]" if summary["banner"] else ""))
+    cov_txt = "n/a" if surv["exit_coverage"] is None else f"{surv['exit_coverage']:.3f}"
+    typer.echo(f"survivorship: {paths.reports / 'survivorship.json'}  (exit coverage {cov_txt}"
+               + ("; survivor-only sample" if surv["survivor_only"] else "") + ")")
     typer.echo(f"ticker map candidates for review: {paths.data / 'ticker_map_candidates.csv'}")
     typer.echo(f"quality flags: {paths.data / 'data_quality.csv'}")
 

@@ -8,7 +8,7 @@ against metrics.json.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import pandas as pd
@@ -33,11 +33,13 @@ from src.paths import Paths, get_paths
 
 BANNER_COVERAGE = "ข้อสรุปใช้ได้กับหุ้นที่มีข้อมูลเท่านั้น"
 BANNER_HANDTRACE = "สูตรยังไม่ได้ตรวจด้วยมือ"
+BANNER_SURVIVOR = "ข้อมูลมีแต่หุ้นที่รอด: ทดสอบกฎเลือกหุ้นไม่ได้บนข้อมูลนี้"
 INSUFFICIENT = "ข้อมูลไม่พอ"
 NOT_INVESTABLE = "ตัวเทียบแยกที่มาของผล ลงทุนจริงไม่ได้ (ใช้น้ำหนักเฉลี่ยทั้งช่วงซึ่งต้องรู้อนาคต)"
 BANNER_EXPLAIN = {
     BANNER_COVERAGE: "ข้อมูลฟรีไม่มีราคาหุ้นหลายตัวที่ถูกถอดออกจากดัชนีไปแล้ว ผลจึงบอกได้เฉพาะหุ้นที่มีราคาให้คำนวณ",
     BANNER_HANDTRACE: "ตัวเลขผ่านการทดสอบอัตโนมัติแล้ว แต่ยังไม่มีคนคำนวณหุ้นตัวอย่างด้วยมือเทียบกับโปรแกรม",
+    BANNER_SURVIVOR: "หุ้นส่วนใหญ่ที่ออกจากดัชนีไม่มีราคาในข้อมูลฟรี ตัวที่ขาดมักเป็นหุ้นที่แย่หรือถูกซื้อกิจการ ผลเทียบกลุ่มบนกับกลุ่มล่าง (Q5−Q1) จึงเอียงสวนทางกับทั้งสองกฎ และยังสรุปไม่ได้ว่ากฎใช้ได้หรือไม่",
 }
 
 
@@ -298,6 +300,7 @@ class AppContext:
     checks: dict
     coverage: dict
     holdout_dir: Path | None
+    survivorship: dict = field(default_factory=dict)
 
 
 def _load(p: Path) -> dict:
@@ -321,10 +324,12 @@ def load_context(fixture: bool) -> AppContext:
               and (r["dir"] / "memo.md").exists()]
         agent_dir = ag[-1]["dir"] if ag else None
     cov_p = paths.reports / "coverage_summary.json"
+    surv_p = paths.reports / "survivorship.json"
     hold = paths.holdout_report if (paths.holdout_report / "summary.md").exists() else None
     return AppContext(paths=paths, fixture=fixture, runs=runs, train=train, validation=validation,
                       agent_dir=agent_dir, checks=load_checks(paths.human_checks),
-                      coverage=_load(cov_p) if cov_p.exists() else {}, holdout_dir=hold)
+                      coverage=_load(cov_p) if cov_p.exists() else {}, holdout_dir=hold,
+                      survivorship=_load(surv_p) if surv_p.exists() else {})
 
 
 def banners(ctx: AppContext) -> list[str]:
@@ -333,6 +338,8 @@ def banners(ctx: AppContext) -> list[str]:
         out.append(BANNER_COVERAGE)
     if not ctx.checks.get("hand_trace_verified"):
         out.append(BANNER_HANDTRACE)
+    if ctx.survivorship.get("survivor_only"):
+        out.append(BANNER_SURVIVOR)
     return out
 
 
