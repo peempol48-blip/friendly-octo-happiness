@@ -118,7 +118,7 @@ first on the fixture, `uv run ruff check . && uv run pytest -q` green, tick, com
 - [x] 9 research roles: critic, analyst, family direction — 2026-11-30: `src/research/roles.py` (mock + LLM critic and analyst, `next_family`, `near_miss`); family column in the mining store; R27
 - [x] 10 research loop: step machine, resume, `research` command, launcher mode — 2026-11-30: `run_lab.py research [--resume]`, `start_lab.bat research` (mode 4), demo runs the loop; state in `runs/research/<session>/`; vetoed formulas traced, not trials
 - [x] 11 research report rendered from result files — 2026-11-30: `runs/research/<session>/report.md` (English); template has no number of its own (`check_template`), unresolved placeholders are an error
-- [ ] 12 forward test: `forward record | score`
+- [x] 12 forward test: `forward record | score` — 2026-11-30: `forward/<YYYY-MM>/` (targets, members, meta), append-only `forward/ledger.csv`, `forward/scores.csv`; refuses before `holdout/.lock`; fixture-tested only, the Yahoo fetcher is untested until first real use
 - [ ] 13 app: research tab, testability labels, post hoc panel
 - [ ] 14 ticker-map suggestions
 - [ ] 15 English README, architecture, CI workflow, generated results block

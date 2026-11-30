@@ -696,6 +696,59 @@ def mine_report(
         typer.echo(f"  {e}  ->  alphalens report: {d}")
 
 
+forward_app = typer.Typer(no_args_is_help=True,
+                          help="E7.5 forward test: record this month's target portfolios, score them later. "
+                               "Only after the holdout has been opened; never gated.")
+app.add_typer(forward_app, name="forward")
+
+
+def _forward_fetcher(fixture: bool, paths, cfg):
+    from src.forward import fixture_fetcher, yahoo_fetcher
+
+    if fixture:
+        return fixture_fetcher(paths)
+    return yahoo_fetcher(cfg, paths.forward / "_prices", log=typer.echo)
+
+
+@forward_app.command("record")
+def forward_record(
+    as_of: str = typer.Option(None, "--as-of", help="last date to use (default: today); the record is dated by "
+                                                    "the last trading day with prices"),
+    fixture: bool = typer.Option(False, "--fixture"),
+):
+    """Record the month's targets (Momentum Q5, Low Vol Q5, static mix, confirmed formulas) once."""
+    _guard_sections(fixture, ("Addendum E7",))
+    from src.forward import ForwardRefused, record
+    from src.manifest import utc_now
+
+    started = utc_now()
+    paths, cfg = _ctx(fixture)
+    try:
+        d = record(cfg, paths, _forward_fetcher(fixture, paths, cfg), as_of=as_of, log=typer.echo)
+    except ForwardRefused as e:
+        _fail(f"forward record refused: {e}")
+    _manifest(d / "run_manifest.json", "forward record" + (" --fixture" if fixture else ""), cfg,
+              cfg.data.snapshot_id, started, outputs={n: d / n for n in ("targets.csv", "members.csv", "meta.json")})
+    typer.echo(f"outputs: {d}  (targets.csv, members.csv, meta.json); forward ledger: {paths.forward / 'ledger.csv'}")
+
+
+@forward_app.command("score")
+def forward_score(fixture: bool = typer.Option(False, "--fixture")):
+    """Realised return of each recorded month that has a later record, vs equal-weight members and SPY."""
+    _guard_sections(fixture, ("Addendum E7",))
+    from src.forward import ForwardRefused, score
+
+    paths, cfg = _ctx(fixture)
+    try:
+        out = score(cfg, paths, _forward_fetcher(fixture, paths, cfg), log=typer.echo)
+    except ForwardRefused as e:
+        _fail(f"forward score refused: {e}")
+    for r in out.to_dict("records"):
+        typer.echo(f"  {r['month']} {r['portfolio']}: {100 * r['ret']:.2f}% (equal-weight members "
+                   f"{100 * r['ew_ret']:.2f}%, SPY {100 * r['spy_ret']:.2f}%), month {r['n_months_so_far']}")
+    typer.echo(f"outputs: {paths.forward / 'scores.csv'}  (not a gate; reported with the number of months observed)")
+
+
 @app.command()
 def holdout(plan: str = typer.Option(..., "--plan", help="holdout_plan.md")):
     """Open the sealed holdout once (human only)."""

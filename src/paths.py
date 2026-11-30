@@ -63,6 +63,10 @@ class Paths:
     def holdout_report(self) -> Path:
         return self.holdout_dir / "report"
 
+    @property
+    def forward(self) -> Path:
+        return self.root / "forward"
+
     def snapshot_dir(self, snapshot_id: str) -> Path:
         return self.snapshots / snapshot_id
 
