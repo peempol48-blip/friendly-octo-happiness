@@ -60,3 +60,23 @@ def clean_repo(tmp_path_factory, monkeypatch):
     subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=repo, check=True, capture_output=True)
     monkeypatch.setattr("src.paths.REPO", repo)
     return repo
+
+
+@pytest.fixture(scope="session")
+def fx_pair(tmp_path_factory, fx_cfg):
+    """A fixture root with one valid baseline pair (train + validation). Shared by the E7 tests: they may add
+    files and ledger rows next to it, so assert on differences, never on absolute ledger counts."""
+    from src.data.build_panel import build
+    from src.data.coverage import build_coverage
+    from src.engine import run_backtest
+    from src.runs import latest_pair
+
+    root = tmp_path_factory.mktemp("pair")
+    make_synthetic(root, seed=fx_cfg.seed)
+    paths = Paths(repo=REPO, root=root, fixture=True)
+    build(fx_cfg, paths, "fixture", log=lambda *_: None)
+    build_coverage(fx_cfg, paths)
+    run_backtest(fx_cfg, paths, "train", log=lambda *_: None)
+    run_backtest(fx_cfg, paths, "validation", log=lambda *_: None)
+    tr, va = latest_pair(paths)
+    return paths, tr, va

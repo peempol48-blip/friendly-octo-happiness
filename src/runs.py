@@ -58,3 +58,43 @@ def latest_pair(paths, run_id: str | None = None) -> tuple[dict, dict]:
         raise RunLookupError(f"no valid {other} run with config {base['config_hash'][:8]}; "
                              f"run `backtest --period {other}`")
     return (pair, base) if other == "train" else (base, pair)
+
+
+def reusable_pair(paths, cfg):
+    """Latest valid baseline pair made with this config hash and snapshot, or None (prereg Addendum E7.4:
+    `open --mode baseline` re-uses it instead of adding trials)."""
+    from src.config import config_hash
+
+    h = config_hash(cfg)
+    tr, va = latest_valid(paths, "train", h), latest_valid(paths, "validation", h)
+    if tr is None or va is None:
+        return None
+    if any(load_metrics(x["dir"]).get("snapshot_id") != cfg.data.snapshot_id for x in (tr, va)):
+        return None
+    return tr, va
+
+
+def write_gates_report(cfg, paths, tr: dict, va: dict, created_utc: str | None = None) -> tuple[Path, dict]:
+    """Evaluate G0-G4 for a (train, validation) pair, write <validation run>/gates.json and the post hoc
+    diagnostics next to it. Returns (gates.json path, report)."""
+    from src.eval.diagnostics import posthoc
+    from src.gates import evaluate_gates, g4_gate
+    from src.manifest import utc_now, write_json
+
+    mt, mv = load_metrics(tr["dir"]), load_metrics(va["dir"])
+    report = evaluate_gates(cfg, mt, mv)
+    agents = [x for x in list_runs(paths) if x["experiment"] != "baseline" and x["parent_run_id"] == va["run_id"]]
+    if agents:
+        adir = agents[-1]["dir"]
+        if (adir / "g4.json").exists():
+            report["G4"] = json.loads((adir / "g4.json").read_text(encoding="utf-8"))
+        else:
+            review_p = adir / "review.json"
+            review = json.loads(review_p.read_text(encoding="utf-8")) if review_p.exists() else None
+            report["G4"] = g4_gate(cfg, load_metrics(adir), review)
+        report["G4"]["run_id"] = agents[-1]["run_id"]
+    report["created_utc"] = created_utc or utc_now()
+    out = Path(va["dir"]) / "gates.json"
+    write_json(out, report)
+    posthoc(cfg, paths, tr, va)
+    return out, report

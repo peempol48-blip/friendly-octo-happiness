@@ -62,6 +62,18 @@ def diff_means_test(x, mask, block: int, n_boot: int, seed: int) -> dict:
     return out
 
 
+def mean_test(x, block: int, n_boot: int, seed: int) -> dict:
+    """Mean of a monthly series with a one-sided circular block bootstrap p-value (H1: mean > 0)."""
+    x = np.asarray(x, dtype=float)
+    x = x[np.isfinite(x)]
+    if len(x) < 3:
+        return {"mean": float(x.mean()) if len(x) else float("nan"), "p_one_sided": float("nan"),
+                "ci90": [float("nan")] * 2, "n_boot": 0, "n": int(len(x))}
+    stat = float(x.mean())
+    boot = x[block_bootstrap_indices(len(x), block, n_boot, seed)].mean(axis=1)
+    return {"mean": stat, **_p_and_ci(stat, boot), "n": int(len(x))}
+
+
 def sharpe(x) -> float:
     x = np.asarray(x, dtype=float)
     x = x[np.isfinite(x)]

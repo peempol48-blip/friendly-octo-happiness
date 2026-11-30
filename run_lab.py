@@ -168,9 +168,9 @@ def gates(
     if not run and not latest:
         _fail("pass --run ID or --latest")
     _guard_real(fixture)
-    from src.gates import evaluate_gates, explain, g4_gate
-    from src.manifest import utc_now, write_json
-    from src.runs import RunLookupError, latest_pair, list_runs, load_metrics
+    from src.gates import explain
+    from src.manifest import utc_now
+    from src.runs import RunLookupError, latest_pair, write_gates_report
 
     started = utc_now()
     paths, cfg = _ctx(fixture)
@@ -178,27 +178,15 @@ def gates(
         tr, va = latest_pair(paths, run)
     except RunLookupError as e:
         _fail(str(e))
-    mt, mv = load_metrics(tr["dir"]), load_metrics(va["dir"])
-    report = evaluate_gates(cfg, mt, mv)
-    agents = [r for r in list_runs(paths) if r["experiment"] != "baseline" and r["parent_run_id"] == va["run_id"]]
-    if agents:
-        adir = agents[-1]["dir"]
-        if (adir / "g4.json").exists():
-            report["G4"] = json.loads((adir / "g4.json").read_text(encoding="utf-8"))
-        else:
-            review_p = adir / "review.json"
-            review = json.loads(review_p.read_text(encoding="utf-8")) if review_p.exists() else None
-            report["G4"] = g4_gate(cfg, load_metrics(adir), review)
-        report["G4"]["run_id"] = agents[-1]["run_id"]
-    report["created_utc"] = started
-    out = va["dir"] / "gates.json"
-    write_json(out, report)
+    out, report = write_gates_report(cfg, paths, tr, va, created_utc=started)
+    diag = va["dir"] / "diagnostics_posthoc.json"
     _manifest(va["dir"] / "gates_run_manifest.json", "gates" + (" --fixture" if fixture else ""), cfg,
-              cfg.data.snapshot_id, started, outputs={"gates.json": out},
+              cfg.data.snapshot_id, started, outputs={"gates.json": out, "diagnostics_posthoc.json": diag},
               extra={"train_run_id": tr["run_id"], "validation_run_id": va["run_id"]})
     for line in explain(report):
         typer.echo(line)
     typer.echo(f"gates written: {out}")
+    typer.echo(f"diagnostics (added after the result was seen, never gated): {diag}")
 
 
 @app.command()
@@ -343,6 +331,8 @@ def open_lab(
     yes: bool = typer.Option(False, "--yes", help="baseline: do not ask before adding ledger trials"),
     port: int = typer.Option(8502, "--port", help="first port to try for the web app"),
     no_app: bool = typer.Option(False, "--no-app", help="do the steps but do not start the web app"),
+    force: bool = typer.Option(False, "--force", help="baseline: run a new pair even when one with this config "
+                                                      "and snapshot exists"),
 ):
     """One entry point: 1 view real results, 2 demo on synthetic data from scratch, 3 new real baseline."""
     if mode is None:
@@ -366,11 +356,21 @@ def open_lab(
         _launch("fixture", port, no_app)
     else:
         _guard_real(False)
-        if not yes and not typer.confirm("รัน backtest จริง train และ validation ใหม่ ทุกครั้งจะถูกนับเป็น trial ใน ledger "
-                                         "(ทำให้ DSR เข้มขึ้น) และใช้เวลาหลายนาที ทำต่อไหม?", default=False):
-            _fail("ยกเลิกแล้ว ไม่ได้รันอะไร", code=1)
-        for args in (["backtest", "--period", "train"], ["backtest", "--period", "validation"], ["gates", "--latest"],
-                     ["breakdown"]):
+        from src.runs import reusable_pair
+
+        paths, cfg = _ctx(False)
+        pair = None if force else reusable_pair(paths, cfg)
+        if pair is not None:
+            typer.echo(f"ใช้คู่รันเดิม {pair[0]['run_id']} / {pair[1]['run_id']} เพราะ config และ snapshot ไม่เปลี่ยน "
+                       "จึงไม่เพิ่ม trial ใน ledger (ใส่ --force ถ้าต้องการรันคู่ใหม่)")
+            steps = [["gates", "--latest"], ["breakdown"]]
+        else:
+            if not yes and not typer.confirm("รัน backtest จริง train และ validation ใหม่ ทุกครั้งจะถูกนับเป็น trial ใน "
+                                             "ledger (ทำให้ DSR เข้มขึ้น) และใช้เวลาหลายนาที ทำต่อไหม?", default=False):
+                _fail("ยกเลิกแล้ว ไม่ได้รันอะไร", code=1)
+            steps = [["backtest", "--period", "train"], ["backtest", "--period", "validation"],
+                     ["gates", "--latest"], ["breakdown"]]
+        for args in steps:
             _step(args)
         _show_runs(fixture=False)
         _launch("real", port, no_app)

@@ -112,7 +112,7 @@ first on the fixture, `uv run ruff check . && uv run pytest -q` green, tick, com
 - [x] 3 DSL unit rule (price and volume levels only inside same-stock ratios) — 2026-11-30: `unit()` in dsl.py, 15 level formulas rejected and 14 unitless accepted in tests; stored level passes ignored; R25
 - [x] 4 restatement invariance check — 2026-11-30: `restatement_ok` fails on 4 planted level formulas, passes 11 unitless ones; part of the G5 causality check
 - [x] 5 survivorship diagnostics and the "not testable" label — 2026-11-30: `reports/survivorship.json` from `build` (exit coverage, terminated count, EW−SPY gap, haircut sensitivity); banner; `gate_labels`
-- [ ] 6 post hoc diagnostics, E6.3 reporting, baseline reuse
+- [x] 6 post hoc diagnostics, E6.3 reporting, baseline reuse — 2026-11-30: `diagnostics_posthoc.json` beside gates.json (PSR vs static, Sharpe the DSR leg needs, distinct trials, minimum detectable IC); `open --mode baseline` re-uses a pair unless `--force`
 - [ ] 7 E6.1 walk-forward method choice, gate WF
 - [ ] 8 E6.2 placebo controls, gate G5p
 - [ ] 9 research roles: critic, analyst, family direction
