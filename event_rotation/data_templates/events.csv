@@ -1,0 +1,1 @@
+event_id,event_cluster_id,event_family,primary_security_id,event_time,available_at,scheduled_flag,entities,scope,evidence_ids,extraction_version,precision_flag,direction,severity,source,surprise,revenue_exposure,source_date,source_timezone

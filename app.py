@@ -146,10 +146,35 @@ def _years(p) -> str:
     return f"{p[0].year}–{p[1].year}"
 
 
-st.sidebar.markdown("**ช่วงเวลาที่ดู**")
-period = st.sidebar.radio("ช่วงเวลา", ["validation", "train"], label_visibility="collapsed", format_func=lambda p: {
-    "validation": f"ช่วงยืนยันผล {_years(cfg.periods.validation)} (validation)",
-    "train": f"ช่วงพัฒนา {_years(cfg.periods.train)} (train)"}[p])
+views = {"validation": f"ช่วงยืนยันผล {_years(cfg.periods.validation)} (validation)",
+         "train": f"ช่วงพัฒนา {_years(cfg.periods.train)} (train)"}
+if not ctx.fixture:
+    views["Walk-Forward"] = "Walk-Forward"
+    views["AI"] = "AI"
+    views["Events"] = "Events"
+period = st.sidebar.radio("เลือกผลการทดสอบ", list(views), format_func=views.get, key="view", bind="query-params")
+if not ctx.fixture:
+    st.sidebar.caption("AI ตรวจความพร้อม · Events ตรวจเหตุการณ์และพอร์ตต่อเนื่อง")
+if period == "Events" and not ctx.fixture:
+    from src.app_events import show_events
+
+    show_events(ctx.paths)
+    st.stop()
+if period == "AI" and not ctx.fixture:
+    from src.app_readiness import show_readiness
+
+    show_readiness(ctx, cfg)
+    st.stop()
+if period == "Walk-Forward" and not ctx.fixture:
+    from src.app_folds import show_folds
+
+    st.info("ดูผล E6 เลือกวิธีจัดพอร์ต 13 ปีและตรวจความพร้อมที่ [AI](?view=AI) "
+            "ส่วนตารางด้านล่างเปรียบเทียบวิธีคงที่แยกทีละปี")
+    show_folds(ctx, cfg)
+    st.stop()
+if not ctx.fixture:
+    st.info("หน้านี้แสดงผลฐานที่แบ่งเวลาเพียงครั้งเดียว ดูผลฝึกและทดสอบทีละปีได้ที่ "
+            "[Walk-Forward](?view=Walk-Forward) · [AI ตรวจความพร้อมและผล E6](?view=AI) · [ตรวจเหตุการณ์](?view=Events)")
 m = ctx.validation if period == "validation" else ctx.train
 run_dir: Path = m["_dir"]
 st.sidebar.caption("ช่วงพัฒนาใช้สร้างและปรับระบบ; ช่วงยืนยันผลใช้ตรวจว่าผลยังอยู่กับข้อมูลที่ไม่ได้ใช้ปรับ. "
@@ -280,7 +305,8 @@ with tabs[1]:
         method = st.segmented_control("วิธีผสม", list(PATH_METHODS), default="static", key="path_method",
                                       format_func=lambda x: f"{PLAIN_METHOD.get(x, x)} ({x})") or "static"
     if not all((run_dir / f).exists() for f in ("w_mom.parquet", "stock_returns.parquet")):
-        st.info("run นี้สร้างก่อนมีไฟล์ตามรอย: รัน `uv run python run_lab.py breakdown` แล้วรีเฟรชหน้านี้")
+        st.info("run นี้ไม่มีไฟล์ตามรอย: รัน `uv run python run_lab.py breakdown` แล้วรีเฟรชหน้านี้ ถ้ายังไม่มี "
+                "แปลว่า run นี้ใช้ข้อมูลชุดเก่า ให้รัน start_lab.bat แล้วเลือกข้อ 3")
     else:
         mp_ = month_path(ctx.paths, run_dir, t, sid, method, cfg)
         pct = lambda v: "n/a" if v is None else f"{v:.2%}"  # noqa: E731

@@ -14,15 +14,19 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from src.data.checks import check_flags, load_identity
 from src.data.fetch import parse_constituents, parse_dtb3, parse_french_mom, yahoo_symbol
 from src.data.snapshot import load_snapshot_manifest
-from src.manifest import determinism_hash, sha256_file, utc_now, write_json
+from src.manifest import determinism_hash, sha256_bytes, sha256_file, utc_now, write_json
 
+DEV_FILES = ("panel_dev.parquet", "universe.parquet", "price_status.parquet", "calendar.parquet")
 MARKET_IDS = ("^GSPC", "SPY", "DTB3", "FF_MOM")
 PANEL_COLS = ["date", "id", "open", "close", "adj_close", "adj_open", "adj_high", "adj_low", "volume",
               "dividends", "splits"]
 OVERRIDE_FIELDS = {"open": "Open", "high": "High", "low": "Low", "close": "Close",
-                   "adj_close": "Adj Close", "volume": "Volume", "exclude": None}
+                   "adj_close": "Adj Close", "volume": "Volume", "exclude": None,
+                   "exclude_until": None, "event_return": None}
+SERIES_FIELDS = ("exclude", "exclude_until", "event_return")   # act on the series, not on one cell
 # Data-hygiene flag (not a research rule): an S&P 500 member whose Yahoo series trades less than this
 # median daily dollar volume while it is a member is probably a different security under the same
 # ticker. Flagged for the human (data_quality.csv, overrides_suggested.csv); never excluded silently.
@@ -46,10 +50,24 @@ def _write_csv(df: pd.DataFrame, path: Path) -> None:
         df.to_csv(fh, index=False, lineterminator="\n")
 
 
+def _read_confirmed(path: Path) -> pd.DataFrame:
+    try:
+        return pd.read_csv(path, dtype=str, encoding="utf-8-sig").fillna("")
+    except pd.errors.EmptyDataError as e:
+        raise BuildError(f"{path} is empty, so every confirmed row is gone. Restore it (git checkout -- "
+                         f"data/{path.name}), or delete the file if nothing is confirmed") from e
+
+
+def input_hashes(paths) -> dict[str, str | None]:
+    """Hash of each file the human confirms (line endings ignored); None = no such file."""
+    return {n: sha256_bytes((paths.data / n).read_bytes().replace(b"\r\n", b"\n")) if (paths.data / n).exists()
+            else None for n in ("overrides.csv", "ticker_map.csv")}
+
+
 def load_ticker_map(path: Path) -> dict[str, str]:
     if not path.exists():
         return {}
-    m = pd.read_csv(path, dtype=str).fillna("")
+    m = _read_confirmed(path)
     if not {"old", "new"} <= set(m.columns):
         raise BuildError(f"{path} needs columns old,new")
     return {r.old.strip(): r.new.strip() for r in m.itertuples() if r.old.strip() and r.new.strip()}
@@ -59,7 +77,7 @@ def load_overrides(path: Path) -> pd.DataFrame:
     cols = ["id", "date", "field", "value", "reason"]
     if not path.exists():
         return pd.DataFrame(columns=cols)
-    o = pd.read_csv(path, dtype=str).fillna("")
+    o = _read_confirmed(path)
     if not set(cols) <= set(o.columns):
         raise BuildError(f"{path} needs columns {cols}")
     if (o["reason"].str.strip() == "").any():
@@ -71,7 +89,24 @@ def load_overrides(path: Path) -> pd.DataFrame:
     o["date"] = pd.to_datetime(o["date"].where(~excl, None), errors="coerce")
     if o.loc[~excl, "date"].isna().any():
         raise BuildError(f"{path}: rows other than `exclude` need a valid date")
+    ev = o[o["field"] == "event_return"]
+    val = pd.to_numeric(ev["value"], errors="coerce")
+    if not (np.isfinite(val) & (val > -1)).all():
+        bad_ids = sorted(ev.loc[~(np.isfinite(val) & (val > -1)), "id"])
+        raise BuildError(f"{path}: event_return needs a return above -1 as its value ({', '.join(bad_ids)})")
     return o
+
+
+def set_event_return(raw: pd.DataFrame, sym: str, day: pd.Timestamp, value: float) -> pd.DataFrame:
+    """Rescale Adj Close before `day` so that the day's adjusted return equals `value`. Prices from `day` on and
+    every other daily return stay as they are."""
+    a = raw["Adj Close"]
+    prev = a.loc[a.index < day].last_valid_index()
+    if day not in raw.index or prev is None or not np.isfinite(a.loc[day]):
+        raise BuildError(f"event_return for {sym} on {day.date()}: no price on that day or before it")
+    out = raw.copy()
+    out.loc[out.index < day, "Adj Close"] *= a.loc[day] / (a.loc[prev] * (1.0 + value))
+    return out
 
 
 # ----------------------------------------------------------------------------- calendar
@@ -234,6 +269,7 @@ def build(cfg, paths, snapshot_id: str, log=print) -> dict:
 
     price_files = {p.stem: p for p in (raw_dir / "prices").glob("*.csv")}
     available = set(price_files)
+    inputs = input_hashes(paths)
     tmap = load_ticker_map(paths.data / "ticker_map.csv")
     overrides = load_overrides(paths.data / "overrides.csv")
 
@@ -243,6 +279,7 @@ def build(cfg, paths, snapshot_id: str, log=print) -> dict:
     # ---- stock prices --------------------------------------------------------
     excluded = set(overrides.loc[(overrides["field"] == "exclude")
                                  & overrides["value"].str.strip().str.lower().isin(["true", "1", "yes"]), "id"])
+    cut = overrides[overrides["field"] == "exclude_until"].groupby("id")["date"].max().to_dict()
     frames, flags, first_dates, dollar_vol = [], [], {}, {}
     for sym in sorted(available):
         raw = read_price_csv(price_files[sym])
@@ -255,13 +292,20 @@ def build(cfg, paths, snapshot_id: str, log=print) -> dict:
         dollar_vol[sym] = (raw["Close"] * raw["Volume"]).loc[:dev_end]
         if sym in excluded:
             continue
-        ov = overrides[(overrides["id"] == sym) & (overrides["field"] != "exclude")]
+        ov = overrides[(overrides["id"] == sym) & ~overrides["field"].isin(SERIES_FIELDS)]
         flags += quality_flags(sym, raw, set(ov["date"]), dev_end)
         raw = raw.copy()
         for r in ov.itertuples():
             val = float("nan") if r.value.strip().lower() in ("nan", "") else float(r.value)
             if r.date in raw.index:
                 raw.loc[r.date, OVERRIDE_FIELDS[r.field]] = val
+        events = overrides[(overrides["id"] == sym) & (overrides["field"] == "event_return")]
+        for r in events.sort_values("date").itertuples():
+            raw = set_event_return(raw, sym, r.date, float(r.value))
+        if sym in cut:
+            raw = raw[raw.index > cut[sym]]
+            if raw.empty:
+                continue
         a = adjust(raw)
         a["id"] = sym
         frames.append(a.rename_axis("date").reset_index())
@@ -327,7 +371,7 @@ def build(cfg, paths, snapshot_id: str, log=print) -> dict:
             priced = bool(i in adj_wide.columns and pd.notna(adj_wide.at[t, i]))
             reason = ""
             if not priced:
-                if i in excluded:
+                if i in excluded or (i in cut and t <= cut[i]):
                     reason = "override_excluded"
                 elif i not in available:
                     reason = "no_yahoo_data"
@@ -346,6 +390,13 @@ def build(cfg, paths, snapshot_id: str, log=print) -> dict:
 
     # ---- quality flags (incl. likely other-security series) -------------------
     spans = universe.groupby("id")["date"].agg(["min", "max"])
+    try:
+        notes = load_identity(paths.data / "identity_notes.csv")
+    except ValueError as e:
+        raise BuildError(str(e)) from e
+    # decided = excluded, masked for the whole membership, or checked and kept as the real company
+    decided = excluded | {i for i, c in cut.items() if i in spans.index and c >= spans.at[i, "max"]} \
+        | set(notes.loc[notes["action"] == "keep", "id"])
     suggested = []
     for i, (lo, hi) in spans.iterrows():
         dv = dollar_vol.get(i)
@@ -354,11 +405,13 @@ def build(cfg, paths, snapshot_id: str, log=print) -> dict:
         med = float(dv.loc[lo - pd.offsets.MonthBegin(1):hi].median())
         if np.isfinite(med) and med < SUSPECT_MEDIAN_DOLLAR_VOLUME:
             flags.append({"id": i, "date": lo, "end_date": hi, "flag": "low_dollar_volume", "value": med,
-                          "overridden": i in excluded})
-            if i not in excluded:
+                          "overridden": i in decided})
+            if i not in decided:
                 suggested.append({"id": i, "date": "all", "field": "exclude", "value": "true",
                                   "reason": f"median daily dollar volume {med:,.0f} while a member: likely a "
                                             "different security under this ticker (check before excluding)"})
+    fixed = set(overrides.loc[overrides["field"] == "event_return", ["id", "date"]].itertuples(index=False, name=None))
+    flags += [{**f, "overridden": (f["id"], f["date"]) in fixed} for f in check_flags(dev_stocks, universe)]
     qcols = ["id", "date", "end_date", "flag", "value", "overridden"]
     q = pd.DataFrame(flags, columns=qcols)
     q = q[q["date"] <= dev_end].sort_values(["date", "id", "flag"]).reset_index(drop=True)
@@ -380,6 +433,8 @@ def build(cfg, paths, snapshot_id: str, log=print) -> dict:
             "calendar": determinism_hash(cal_dev, ["date"]),
             "price_status": determinism_hash(status, ["id"]),
         },
+        "inputs": inputs,
+        "files": {n: sha256_file(paths.processed / n) for n in DEV_FILES},
         "counts": {"tickers_in_universe": len(needed), "with_prices": len(set(needed) & available),
                    "ticker_map_rows": len(tmap), "candidates": len(cands), "quality_flags": len(q),
                    "dev_rows": int(len(dev))},

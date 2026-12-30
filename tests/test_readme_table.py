@@ -70,3 +70,22 @@ def test_cli_readme_table_fixture_prints_and_never_writes_the_readme(fx_pair, mo
     r = CliRunner().invoke(app, ["readme-table", "--fixture"])
     assert r.exit_code == 0, r.output
     assert tr["run_id"] in r.output and START in r.output and (REPO / "README.md").read_bytes() == before
+
+
+def test_a_mock_agent_result_is_labelled_wherever_g4_is_printed(fx_pair, fx_cfg):
+    from src.gates import explain
+
+    paths, _, va = fx_pair
+    f = va["dir"] / "gates.json"
+    raw = f.read_bytes()
+    report = json.loads(raw)
+    assert "G4" not in readme_results_block(fx_cfg, paths)                    # no experiment, no line
+    try:
+        for mock in (True, False):
+            report["G4"] = {"pass": True, "reasons": [], "mock": mock}
+            f.write_text(json.dumps(report), encoding="utf-8")
+            line = next(x for x in readme_results_block(fx_cfg, paths).splitlines() if "G4" in x)
+            assert "PASS" in line.upper() and ("MOCK" in line) == mock
+            assert ("MOCK" in explain(report)[-1]) == mock
+    finally:
+        f.write_bytes(raw)

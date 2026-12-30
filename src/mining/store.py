@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from src import runs
 from src.manifest import utc_now, write_json
 
 CANDIDATE_COLS = [
@@ -40,7 +41,8 @@ def new_session(paths, kind: str, meta: dict | None = None) -> Path:
         sid = f"{base}_{k}"
     d = mining_dir(paths) / sid
     d.mkdir(parents=True)
-    write_json(d / "session.json", {"session_id": sid, "kind": kind, "created_utc": utc_now(), **(meta or {})})
+    write_json(d / "session.json", {"session_id": sid, "kind": kind, "created_utc": utc_now(),
+                                    "data_hash": runs.data_fingerprint(paths), **(meta or {})})
     return d
 
 
@@ -83,8 +85,18 @@ def read_session(session_dir: Path) -> tuple[list[dict], list[pd.DataFrame]]:
     return rows, frames
 
 
+def on_current_data(paths, record: dict) -> bool:
+    """True when a stored result (session, placebo, confirmation) was computed on the data now on disk."""
+    return record.get("data_hash") == runs.data_fingerprint(paths)
+
+
 def load_candidates(paths, snapshot_id: str | None = None) -> pd.DataFrame:
+    """All stored candidates; with `snapshot_id` only those of that snapshot computed on the data now on disk
+    (a confirmed override changes the data but not the snapshot)."""
     files = sorted(mining_dir(paths).glob("*/candidates.csv"))
+    if snapshot_id is not None:
+        files = [f for f in files
+                 if on_current_data(paths, json.loads((f.parent / "session.json").read_text(encoding="utf-8")))]
     frames = [pd.read_csv(f, dtype=_STR, keep_default_na=False, na_values=[""]) for f in files]
     frames = [f for f in frames if len(f)]
     if not frames:

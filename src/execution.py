@@ -4,6 +4,7 @@ Day 0 is the first decision date T0 (all cash, NAV 1 at its close). A rebalance 
 trades at the open of day k+1. Each day: cash accrues DTB3(t-1)/252; terminated names exit at
 adj_close(last day) * (1 + haircut) on their first missing day; trades happen at the open; names
 without an open keep their position (valued at the last close) and trade at their next open.
+With retry_unfunded, a buy scaled down because a sale has no open waits for the sale. A new target cancels old orders.
 NAV is tracked twice (P&L flow and mark-to-market) and the run stops if they disagree.
 """
 
@@ -42,7 +43,8 @@ class SimResult:
     costs_total: float
 
 
-def simulate(inp: SimInputs, rebalances: dict, cost_bps: float, haircut: float, tol: float = 1e-8) -> SimResult:
+def simulate(inp: SimInputs, rebalances: dict, cost_bps: float, haircut: float, tol: float = 1e-8,
+             *, retry_unfunded: bool = False) -> SimResult:
     D, N = inp.adj_close.shape
     bps = cost_bps / 1e4
     shares = np.zeros(N)
@@ -52,6 +54,8 @@ def simulate(inp: SimInputs, rebalances: dict, cost_bps: float, haircut: float, 
     navs, cashs, share_rows = np.empty(D), np.empty(D), np.zeros((D, N))
     turnover, fills, costs_total = {}, [], 0.0
     pending: dict[int, float] = {}
+    buy_only: set[int] = set()
+    unfunded: dict[int, float] = {}  # buy-only targets awaiting cash from delayed sales
     navs[0], cashs[0] = 1.0, 1.0
 
     def held_value(px):
@@ -78,6 +82,8 @@ def simulate(inp: SimInputs, rebalances: dict, cost_bps: float, haircut: float, 
             fills.append((inp.dates[i], inp.ids[j], "exit", -proceeds, px, c))
             shares[j] = 0.0
             pending.pop(j, None)
+            unfunded.pop(j, None)
+            buy_only.discard(j)
         # 3. trades at the open
         opn = inp.adj_open[i]
         tradable = np.isfinite(opn)
@@ -88,6 +94,8 @@ def simulate(inp: SimInputs, rebalances: dict, cost_bps: float, haircut: float, 
         target = rebalances.get(i - 1)
         if target is not None:
             pending = {}
+            unfunded.clear()
+            buy_only.clear()
             nav_open = held_value(px_open) + cash
             w_drift = np.where(held, shares * px_open, 0.0) / nav_open
             turnover[inp.dates[i - 1]] = 0.5 * float(np.abs(target - w_drift).sum())
@@ -105,7 +113,26 @@ def simulate(inp: SimInputs, rebalances: dict, cost_bps: float, haircut: float, 
                     pending[j] = w
                     continue
                 delta = w * nav_open - shares[j] * opn[j]
+                if j in buy_only:
+                    buy_only.discard(j)
+                    if delta <= 0:
+                        continue
                 (sells if delta < 0 else buys).append((j, delta))
+            # Never turn a partially filled buy into a sell after a price rise.
+            if sells and unfunded:
+                for j, w in unfunded.items():
+                    if not tradable[j]:
+                        pending[j] = w
+                        buy_only.add(j)
+                    else:
+                        gap = w * nav_open - shares[j] * opn[j]
+                        if gap > 0:
+                            buys.append((j, gap))
+                            goal[j] = w
+                unfunded.clear()
+            delayed_sale = any(j not in buy_only and shares[j] * mark[j] > w * nav_open for j, w in pending.items())
+            if not delayed_sale:
+                unfunded.clear()
             for j, delta in sells:
                 c = bps * abs(delta)
                 cash += -delta - c
@@ -118,7 +145,11 @@ def simulate(inp: SimInputs, rebalances: dict, cost_bps: float, haircut: float, 
             for j, delta in buys:
                 if delta <= 0:
                     continue
+                if retry_unfunded and scale < 1 and delayed_sale:
+                    unfunded[j] = goal[j]
                 amt = delta * scale
+                if retry_unfunded and amt <= 0:
+                    continue
                 c = bps * amt
                 cash -= amt + c
                 nav_flow -= c

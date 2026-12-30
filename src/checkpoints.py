@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 
@@ -72,6 +73,11 @@ def require_real_data_ready(root) -> None:
         raise CheckpointError("real-data command refused:\n  - " + "\n  - ".join(problems))
 
 
+def _has_section(text: str, section: str) -> bool:
+    """`section` starts a heading (a mention in running text is not the section)."""
+    return re.search(rf"^#+\s+{re.escape(section)}\b", text, re.MULTILINE) is not None
+
+
 def require_prereg_section(root, section: str, tag: str = PREREG_TAG) -> None:
     """E5: real-data mining refuses unless prereg.md *as tagged* contains `section` (the human approves an
     addendum by committing it and re-tagging prereg-v1; an untagged edit does not count)."""
@@ -82,7 +88,7 @@ def require_prereg_section(root, section: str, tag: str = PREREG_TAG) -> None:
         raise CheckpointError(f"git is not available: {e}") from e
     if r.returncode != 0:
         raise CheckpointError(f"real-data mining refused: prereg.md not found at git tag {tag}")
-    if section not in r.stdout:
+    if not _has_section(r.stdout, section):
         raise CheckpointError(f"real-data mining refused: prereg.md at tag {tag} has no '{section}' section. "
                               f"The human must approve the addendum in prereg.md and re-tag {tag}.")
 
@@ -96,7 +102,7 @@ def require_prereg_sections(root, sections: tuple[str, ...], tag: str = PREREG_T
         raise CheckpointError(f"git is not available: {e}") from e
     if r.returncode != 0:
         raise CheckpointError(f"real-data command refused: prereg.md not found at git tag {tag}")
-    missing = [s for s in sections if s not in r.stdout]
+    missing = [s for s in sections if not _has_section(r.stdout, s)]
     if missing:
         raise CheckpointError(f"real-data command refused: prereg.md at tag {tag} lacks: {', '.join(missing)}. "
                               f"The human must approve the addendum in prereg.md and re-tag {tag}.")

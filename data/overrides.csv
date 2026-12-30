@@ -1,0 +1,22 @@
+id,date,field,value,reason
+IR,2020-03-02,exclude_until,true,"The Yahoo series is Gardner Denver, which took the name Ingersoll Rand and the ticker IR and joined the index on 2020-03-03. The member before that day is the old Ingersoll-Rand, now Trane Technologies (TT)"
+CCU,all,exclude,true,"median daily dollar volume 531,006 while a member, no volume on 0% of days"
+CPWR,all,exclude,true,"median daily dollar volume 0 while a member, no volume on 76% of days"
+EP,all,exclude,true,"median daily dollar volume 424 while a member, no volume on 40% of days"
+GENZ,all,exclude,true,"median daily dollar volume 219,580 while a member, no volume on 2% of days"
+SII,all,exclude,true,"median daily dollar volume 0 while a member, no volume on 71% of days"
+WEN,all,exclude,true,"median daily dollar volume 970,059 while a member, no volume on 0% of days"
+GR,all,exclude,true,"open is 8.00 times the close on 706 days; median daily dollar volume 1,886 while a member, no volume on 36% of days"
+CNC,2002-06-28,exclude_until,true,member since 2001-01-31 but Yahoo history starts about 2001-12-31: another company's prices on 7 member months
+KG,2010-11-30,exclude_until,true,member since 2001-01-31 but Yahoo history starts about 2008-05-30: another company's prices on 31 member months
+SUN,2012-09-28,exclude_until,true,member since 2001-01-31 but Yahoo history starts about 2012-09-28: another company's prices on 1 member months
+ABT,2004-05-03,event_return,0.02755582,"split 1.06883 and a dividend of 6.9% on one day: price return +2.76%, adjusted return +10.38%; one spin-off adjusted twice, use the price return"
+DHR,2016-07-05,event_return,0.03643086,"split 1.319 and a dividend of 35.7% on one day: price return +3.64%, adjusted return +61.22%; one spin-off adjusted twice, use the price return"
+DLX,2001-01-02,event_return,-0.03332930,"split 1.25078 and a dividend of 25.1% on one day: price return -3.33%, adjusted return +29.05%; one spin-off adjusted twice, use the price return"
+ETN,2001-01-02,event_return,0.03176435,"split 1.15247 and a dividend of 16.0% on one day: price return +3.18%, adjusted return +22.89%; one spin-off adjusted twice, use the price return"
+CNP,2002-10-01,event_return,0.06062384,"the recorded dividend 0.843 is 1/1.18624, the ratio's own inverse, not cash; the spin-off of Reliant Resources is already in the ratio"
+EXPE,2011-12-21,event_return,0.03873375,"1:2 reverse split and TripAdvisor spin-off; the dividend was not rescaled by the reverse split (2 x 15.125 = 30.25, the previous TRIP close)"
+JCI,2007-07-02,event_return,0.00679240,Tyco: 1:4 reverse split and spin-off of Covidien and Tyco Electronics; the dividend was not rescaled by the reverse split
+RIG,2007-11-27,event_return,-0.01441787,each share became 0.6996 share and $33.03 cash (Transocean 10-K); the cash was not rescaled by the ratio
+XRX,2017-01-03,event_return,0.19805486,Conduent spin-off entered as split and as dividend; the ratio already removes it
+HWM,2018-12-31,exclude_until,true,"member since 2001-01-31 but Yahoo history starts about 2016-11-30: another company's prices on 26 member months; the spell reaches the last development month, so check when the series becomes the member's own"

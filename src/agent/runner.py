@@ -26,8 +26,8 @@ from src.eval.metrics import write_metrics
 from src.eval.robust import sharpe, sharpe_diff_test
 from src.gates import g4_gate
 from src.ledger import append_rows, read_ledger
-from src.manifest import git_info, utc_now, write_json
-from src.runs import RunLookupError, latest_pair, list_runs, load_metrics
+from src.manifest import git_info, sha256_file, utc_now, write_json
+from src.runs import data_fingerprint, list_runs, load_metrics, reusable_pair
 
 G4_METHOD = "static"
 
@@ -86,7 +86,9 @@ def compute_vs_parent(cfg, parent_dir: Path, variant_dir: Path, method: str = G4
         mr = mr[(mr["method"] == method) & (mr["cost_bps"] == float(cfg.costs_bps.base)) & (mr["haircut"] == "base")]
         return mr.set_index("date")["excess"]
 
-    v, p = series(variant_dir).align(series(parent_dir), join="inner")
+    v, p = series(variant_dir).sort_index(), series(parent_dir).sort_index()
+    if v.empty or not v.index.is_unique or not v.index.equals(p.index):
+        raise ProposalRejected("parent and variant must have the same distinct holding months")
     bc = cfg.evaluation.bootstrap
     t = sharpe_diff_test(v.values, p.values, block=bc.block_months, n_boot=bc.n, seed=cfg.seed + 300)
     halves = []
@@ -110,13 +112,29 @@ def _ledger_rejection(cfg, paths, proposal: dict, reason: str, cost: float) -> N
         "llm_cost_usd": cost, "notes": reason[:500]}])
 
 
+def _update_outputs(directory: Path, *names: str) -> None:
+    """Update only the files written by the agent, preserving engine hashes and provenance."""
+    path = directory / "run_manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest["outputs"].update({name: sha256_file(directory / name) for name in names})
+    tmp = path.with_suffix(".json.tmp")
+    write_json(tmp, manifest)
+    tmp.replace(path)
+
+
 def run_agent_demo(cfg, paths, checks: dict, log=print, agent=None, provider: str | None = None) -> AgentResult:
     from src.engine import run_backtest
 
-    try:
-        tr, va = latest_pair(paths)
-    except RunLookupError as e:
-        raise ProposalRejected(f"parent: {e}") from e
+    pair = reusable_pair(paths, cfg)
+    if pair is None or not pair[1]["data_hash"]:
+        raise ProposalRejected("parent: run both baselines on the current data and config first")
+    tr, va = pair
+    for run in pair:
+        directory = run["dir"]
+        manifest = json.loads((directory / "run_manifest.json").read_text(encoding="utf-8"))
+        for name in ("metrics.json", "monthly_returns.parquet"):
+            if manifest["outputs"].get(name) != sha256_file(directory / name):
+                raise ProposalRejected(f"parent: {directory.name} has unverified {name}")
     train_m, parent_m = load_metrics(tr["dir"]), load_metrics(va["dir"])
     agent_input = build_agent_input(train_m, parent_m, allowed(cfg))
     agent = agent or get_agent(cfg, checks, load_env=not paths.fixture, provider=provider)
@@ -129,6 +147,8 @@ def run_agent_demo(cfg, paths, checks: dict, log=print, agent=None, provider: st
         raise ProposalRejected(f"proposal: {e}") from e
     try:
         validate_proposal(cfg, paths, proposal)
+        if proposal["parent_run_id"] != va["run_id"] or data_fingerprint(paths) != va["data_hash"]:
+            raise ProposalRejected("parent or data changed during proposal")
     except ProposalRejected as e:
         _ledger_rejection(cfg, paths, proposal, str(e), cost)
         raise
@@ -136,9 +156,13 @@ def run_agent_demo(cfg, paths, checks: dict, log=print, agent=None, provider: st
                        parent_run_id=proposal["parent_run_id"], llm_cost_usd=cost,
                        notes=f"agent {source}", log=log)
     d = res.run_dir
+    manifest = json.loads((d / "run_manifest.json").read_text(encoding="utf-8"))
+    if manifest.get("data_hash") != va["data_hash"]:
+        raise ProposalRejected("parent and variant used different data")
     variant = load_metrics(d)
     variant["vs_parent"] = compute_vs_parent(cfg, va["dir"], d)
     variant = write_metrics(d / "metrics.json", variant, paths.repo)
+    _update_outputs(d, "metrics.json")
 
     g4_pre = g4_gate(cfg, variant, {"veto": False})
     text_t = fill_text_fields(MEMO_TEMPLATE, proposal)
@@ -163,5 +187,7 @@ def run_agent_demo(cfg, paths, checks: dict, log=print, agent=None, provider: st
     write_json(d / "memo_check.json", {"ok": not problems, "problems": problems})
     write_json(d / "review.json", review)
     write_json(d / "g4.json", g4)
+    _update_outputs(d, "agent_input.json", "proposal.json", "memo_template.md", "memo.md",
+                    "memo_check.json", "review.json", "g4.json")
     return AgentResult(run_id=res.run_id, run_dir=d, mock=bool(agent.mock), proposal=proposal, g4=g4,
                        review=review, memo_ok=not problems, source=source, why=agent.why)

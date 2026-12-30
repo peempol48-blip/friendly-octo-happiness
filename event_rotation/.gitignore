@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+artifacts/
+data/
+.env*
+*.log
+dist/
+*.zip
+.uv-work/

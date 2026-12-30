@@ -43,6 +43,7 @@ def freeze_shortlist(paths, cfg, snapshot_id: str) -> dict:
     if p.empty:
         raise MiningError("no formula has passed G5 on this snapshot; nothing to confirm")
     from src.mining.placebo import g5p_pass
+    from src.runs import data_fingerprint
 
     verdicts = {h: g5p_pass(paths, snapshot_id, h) for h in p["hash"]}
     p = p[p["hash"].map(lambda h: verdicts[h] is True)]
@@ -63,8 +64,9 @@ def freeze_shortlist(paths, cfg, snapshot_id: str) -> dict:
     if not items:
         raise MiningError(f"no G5 passer still has DSR >= {cfg.gates.dsr_min} with N = {n} trials; nothing to confirm")
     items = sorted(items, key=lambda i: (-i["ic_t_train"], i["hash"]))[: cfg.mining.shortlist_max]
-    key = json.dumps({"snapshot_id": snapshot_id, "hashes": sorted(i["hash"] for i in items)}, sort_keys=True)
-    return {"hash": sha256_bytes(key.encode())[:16], "snapshot_id": snapshot_id, "n_trials_train": n,
+    data = data_fingerprint(paths)
+    key = json.dumps({"snapshot_id": snapshot_id, "data_hash": data, "hashes": sorted(i["hash"] for i in items)}, sort_keys=True)
+    return {"hash": sha256_bytes(key.encode())[:16], "snapshot_id": snapshot_id, "data_hash": data, "n_trials_train": n,
             "items": items, "dropped_by_dsr": dropped}
 
 
@@ -125,7 +127,8 @@ def confirm(cfg, paths, md=None, log=print) -> dict:
                      "notes": "CONFIRMED" if it["confirmed"] else "NOT CONFIRMED: " + "; ".join(it["reasons"])})
     append_rows(paths.ledger, rows)
     pd.concat(frames, ignore_index=True).to_csv(d / "series.csv", index=False, lineterminator="\n")
-    result = {"hash": sl["hash"], "snapshot_id": snap, "created_utc": utc_now(), "period": "validation",
+    result = {"hash": sl["hash"], "snapshot_id": snap, "data_hash": sl["data_hash"],
+              "created_utc": utc_now(), "period": "validation",
               "halves": [[str(a), str(b)] for a, b in halves], "items": items}
     write_json(d / "result.json", clean(result))
     return {**result, "dir": d}

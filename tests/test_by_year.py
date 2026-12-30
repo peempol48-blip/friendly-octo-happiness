@@ -84,6 +84,32 @@ def test_breakdown_backfills_existing_runs(yroot, monkeypatch):
     assert (va / "by_year.csv").read_bytes() == before
 
 
+def test_breakdown_does_not_fill_an_old_run_with_prices_from_rebuilt_data(yroot, monkeypatch, tmp_path):
+    import json
+    import shutil
+    from dataclasses import replace
+
+    from typer.testing import CliRunner
+
+    from run_lab import app
+
+    paths, _, va = yroot
+    root = tmp_path / "copy"
+    shutil.copytree(paths.root, root)
+    d = replace(paths, root=root).runs / va.name
+    want = (d / "w_mom.parquet").read_bytes()
+    (d / "w_mom.parquet").unlink()
+    (d / "stock_returns.parquet").unlink()
+    man = json.loads((d / "run_manifest.json").read_text(encoding="utf-8"))
+    (d / "run_manifest.json").write_text(json.dumps({**man, "data_hash": "older data"}), encoding="utf-8")
+    monkeypatch.setenv("FACTOR_LAB_FIXTURE_ROOT", str(root))
+    r = CliRunner().invoke(app, ["breakdown", "--fixture"])
+    assert r.exit_code == 0, r.output
+    assert (d / "w_mom.parquet").read_bytes() == want            # made from the run's own files
+    assert not (d / "stock_returns.parquet").exists()            # would need the prices the run was made on
+    assert va.name in r.output and "other data" in r.output
+
+
 def test_app_table_cells_equal_the_files_and_have_thai_help(yroot):
     _, tr, va = yroot
     tb = by_year_table(tr, va)

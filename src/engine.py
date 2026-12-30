@@ -58,10 +58,33 @@ class MarketData:
         return self._members_cache
 
 
-def load_dev_data(cfg, paths) -> MarketData:
+class NotBuiltError(EngineError):
+    """The built data is missing or does not match the config or the confirmed files; nothing was computed."""
+
+
+def check_built(cfg, paths) -> None:
     p = paths.processed
     if not (p / "panel_dev.parquet").exists():
-        raise EngineError(f"no processed panel at {p}; run `build` first")
+        raise NotBuiltError(f"no processed panel at {p}; run `build` first")
+    bm_path = p / "build_manifest.json"
+    bm = json.loads(bm_path.read_text(encoding="utf-8")) if bm_path.exists() else {}
+    built = bm.get("snapshot_id")
+    if built != cfg.data.snapshot_id:
+        raise NotBuiltError(f"the panel at {p} was built from snapshot {built}, the config asks for "
+                            f"{cfg.data.snapshot_id}; run `build` first")
+    from src.data.build_panel import DEV_FILES
+    from src.runs import unbuilt_changes
+
+    now = {n: sha256_file(p / n) if (p / n).exists() else None for n in DEV_FILES}
+    changed = [f"data/{n}" for n in unbuilt_changes(paths)]
+    changed += [n for n in DEV_FILES if bm.get("files", {}).get(n) != now[n]]
+    if changed:
+        raise NotBuiltError(f"{', '.join(changed)} changed since the last build; run `build` first")
+
+
+def load_dev_data(cfg, paths) -> MarketData:
+    check_built(cfg, paths)
+    p = paths.processed
     panel = Panel.load(p, holdout_start=cfg.holdout_start)
     cal = pd.read_parquet(p / "calendar.parquet")
     return MarketData(panel=panel, universe=pd.read_parquet(p / "universe.parquet"),
@@ -362,16 +385,19 @@ def run_backtest(cfg, paths, period: str, *, methods="all", actor: str = "human"
                  parent_run_id: str = "", notes: str = "", md: MarketData | None = None, data_end=None,
                  status_ok: str = "valid", llm_cost_usd: float = 0.0, log=print) -> RunResult:
     from src.eval.metrics import evaluate, finalize_dsr
+    from src.runs import data_fingerprint
 
+    method_list = list(METHODS) if methods in ("all", None) else [m.strip() for m in methods.split(",")]
+    unknown = set(method_list) - set(METHODS)
+    if unknown:
+        raise EngineError(f"unknown methods {sorted(unknown)}")
+    if md is None:
+        check_built(cfg, paths)          # a refusal before any data is read is not a trial (R31, R33)
     started = utc_now()
     paths.runs.mkdir(parents=True, exist_ok=True)
     run_id = new_run_id(paths.runs, period)
     run_dir = paths.runs / run_id
     run_dir.mkdir(parents=True)
-    method_list = list(METHODS) if methods in ("all", None) else [m.strip() for m in methods.split(",")]
-    unknown = set(method_list) - set(METHODS)
-    if unknown:
-        raise EngineError(f"unknown methods {sorted(unknown)}")
     experiment = experiment or {"type": "baseline", "params": {}}
     commit, _dirty = git_info(paths.repo)
     chash = config_hash(cfg)
@@ -424,7 +450,8 @@ def run_backtest(cfg, paths, period: str, *, methods="all", actor: str = "human"
                        command=f"backtest --period {period}" + (" --fixture" if paths.fixture else ""),
                        cfg_dump=cfg.model_dump(mode="json"), cfg_hash=chash, snapshot_id=snapshot_id,
                        seed=cfg.seed, started_utc=started, outputs=outs, determinism=det, repo_root=paths.repo,
-                       extra={"run_id": run_id, "experiment": experiment, "parent_run_id": parent_run_id})
+                       extra={"run_id": run_id, "experiment": experiment, "parent_run_id": parent_run_id,
+                              "data_hash": data_fingerprint(paths)})
     return RunResult(run_id=run_id, run_dir=run_dir, metrics=metrics)
 
 

@@ -85,12 +85,36 @@ def walk_forward_table(table: pd.DataFrame, cfg, min_selection_years: int | None
 
 
 def load_table(cfg, tr: dict, va: dict) -> pd.DataFrame:
+    from src.config import config_hash
+    from src.manifest import sha256_file
+
     frames = []
-    for run in (tr, va):
-        mr = pd.read_parquet(Path(run["dir"]) / "monthly_returns.parquet")
+    if not tr.get("data_hash") or tr["data_hash"] != va.get("data_hash"):
+        raise ValueError("Missing or mismatched walk-forward data")
+    for period, run in (("train", tr), ("validation", va)):
+        root = Path(run["dir"])
+        manifest = json.loads((root / "run_manifest.json").read_text(encoding="utf8"))
+        path = root / "monthly_returns.parquet"
+        if (run["period"] != period or run["experiment"] != "baseline" or not run["g0"]
+                or manifest["run_id"] != run["run_id"] or run["run_id"] != root.name
+                or manifest["config_hash"] != config_hash(cfg) or run["config_hash"] != config_hash(cfg)
+                or manifest["data_hash"] != run["data_hash"] or manifest["snapshot_id"] != cfg.data.snapshot_id
+                or manifest["outputs"].get(path.name) != sha256_file(path)
+                or manifest["outputs"].get("metrics.json") != sha256_file(root / "metrics.json")):
+            raise ValueError(f"Unverified walk-forward input: {period}")
+        mr = pd.read_parquet(path)
         mr = mr[(mr["cost_bps"] == float(cfg.costs_bps.base)) & (mr["haircut"] == "base")
                 & mr["method"].isin(CANDIDATES)]
-        frames.append(mr.pivot(index="date", columns="method", values="excess"))
+        frame = mr.pivot(index="date", columns="method", values="excess").sort_index()
+        lo, hi = cfg.period_bounds(period)
+        expected = pd.period_range(lo, hi, freq="M")
+        if period == "train" and not frame.empty and frame.index[0].to_period("M") == expected[0] + 1:
+            # The initial universe has no December decision for January.
+            expected = expected[1:]
+        if (set(frame) != set(CANDIDATES) or not np.isfinite(frame.to_numpy()).all()
+                or not frame.index.to_period("M").equals(expected) or frame.index.max() >= cfg.holdout_start):
+            raise ValueError(f"Incomplete walk-forward months or methods: {period}")
+        frames.append(frame)
     t = pd.concat(frames).sort_index()
     t.index = pd.DatetimeIndex(t.index)
     if t.index.has_duplicates:
@@ -102,17 +126,61 @@ def wf_dir(paths, tr: dict, va: dict) -> Path:
     return paths.runs / "walkforward" / f"{tr['run_id']}__{va['run_id']}"
 
 
+def verified_result(cfg, paths, tr, va):
+    """Verify a saved choice against the inputs and the single matching ledger row; never write."""
+    from src.config import config_hash
+    from src.eval.metrics import clean
+    from src.ledger import read_ledger
+    from src.manifest import sha256_file
+    from src.runs import is_stale
+
+    if is_stale(paths, tr) or is_stale(paths, va):
+        raise ValueError("Stale walk-forward baseline")
+    root = wf_dir(paths, tr, va)
+    path = root / "result.json"
+    saved = json.loads(path.read_text(encoding="utf8"))
+    manifest_path = root / "run_manifest.json"
+    if manifest_path.exists():
+        manifest = json.loads(manifest_path.read_text(encoding="utf8"))
+        if (manifest["outputs"].get("result.json") != sha256_file(path)
+                or manifest["config_hash"] != config_hash(cfg)):
+            raise ValueError("Walk-forward manifest mismatch")
+    expected = clean(walk_forward_table(load_table(cfg, tr, va), cfg))
+    if (any(saved.get(k) != v for k, v in expected.items())
+            or saved["train_run_id"] != tr["run_id"] or saved["validation_run_id"] != va["run_id"]
+            or saved["candidates"] != list(CANDIDATES)):
+        raise ValueError("Walk-forward result does not reproduce")
+    ledger = read_ledger(paths.ledger)
+    hits = ledger[ledger.run_id == f"wf_{tr['run_id']}__{va['run_id']}"]
+    if len(hits) != 1:
+        raise ValueError("Walk-forward ledger mismatch")
+    row = hits.iloc[0]
+    score = expected["sharpe_diff_m"]
+    if (row.status != "valid" or row.experiment_type != EXPERIMENT or row.period != PERIOD
+            or row.config_hash != config_hash(cfg) or row.parent_run_id != va["run_id"]
+            or row.n_months != expected["n_months"]
+            or (score is None and pd.notna(row.net_sharpe_m))
+            or (score is not None and not np.isclose(float(row.net_sharpe_m), score, rtol=0, atol=1e-12))):
+        raise ValueError("Walk-forward ledger content mismatch")
+    return saved
+
+
 def walk_forward(cfg, paths, tr: dict, va: dict) -> dict:
     """Run once per (train, validation) pair; a second call returns the stored result and writes nothing."""
     from src.config import config_hash
     from src.eval.metrics import clean
-    from src.ledger import append_rows
+    from src.ledger import append_rows, read_ledger
     from src.manifest import git_info, utc_now, write_json
+    from src.runs import is_stale
 
+    if is_stale(paths, tr) or is_stale(paths, va):
+        raise ValueError("Stale walk-forward baseline")
     d = wf_dir(paths, tr, va)
     p = d / "result.json"
     if p.exists():
-        return {**json.loads(p.read_text(encoding="utf-8")), "dir": d, "reused": True}
+        return {**verified_result(cfg, paths, tr, va), "dir": d, "reused": True}
+    if (read_ledger(paths.ledger).run_id == f"wf_{tr['run_id']}__{va['run_id']}").any():
+        raise ValueError("Missing existing walk-forward result. Restore it before continuing.")
     res = walk_forward_table(load_table(cfg, tr, va), cfg)
     res = clean({**res, "train_run_id": tr["run_id"], "validation_run_id": va["run_id"],
                  "created_utc": utc_now(), "candidates": list(CANDIDATES),

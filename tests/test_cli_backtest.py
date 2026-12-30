@@ -3,6 +3,7 @@ import json
 from typer.testing import CliRunner
 
 from run_lab import app
+from src.manifest import sha256_file
 
 
 def _fixture_root(tmp_path, monkeypatch):
@@ -68,6 +69,15 @@ def test_agent_cli_fixture_mock_and_gates_g4(tmp_path, monkeypatch):
     assert a.exit_code == 0, a.output
     assert "MOCK AGENT" in a.output and "G4:" in a.output
     assert "agent_real_allowed" in a.output  # says why the real GPT call was not made
+    d = sorted(p for p in (tmp_path / "runs").iterdir() if (p / "g4.json").exists())[-1]
+    out = json.loads((d / "agent_manifest.json").read_text(encoding="utf-8"))["outputs"]
+    assert {"metrics.json", "agent_input.json", "memo_template.md", "memo_check.json", "memo.md", "proposal.json",
+            "review.json", "g4.json"} == set(out)
+    assert all(sha256_file(d / n) == h for n, h in out.items())
+    parent = next(p for p in (tmp_path / "runs").glob("*_validation") if not (p / "g4.json").exists())
+    assert json.loads((parent / "gates.json").read_text(encoding="utf-8"))["G4"]["run_id"] == d.name
+    gm = json.loads((parent / "gates_run_manifest.json").read_text(encoding="utf-8"))
+    assert all(sha256_file(parent / n) == h for n, h in gm["outputs"].items()) and "gates.json" in gm["outputs"]
     again = r.invoke(app, ["agent", "--fixture"])
     assert again.exit_code != 0 and "rejected" in again.output
     g = r.invoke(app, ["gates", "--latest", "--fixture"])

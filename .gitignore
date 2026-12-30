@@ -12,3 +12,7 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .superpowers/
+reports/manifests/
+/runs/
+/reports/event_replay/
+/reports/lab_check/
