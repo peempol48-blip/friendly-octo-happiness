@@ -57,6 +57,16 @@ def quarterly(monthly: pd.DataFrame) -> dict:
     return {k: float(np.prod(1 + g["ret"].values) - 1) for k, g in q.groupby("q")}
 
 
+def holding_ends(ts, t_end) -> dict:
+    """Decision date T -> last day of its holding month (the next decision date, or the period end)."""
+    return dict(zip(ts, [*ts[1:], t_end], strict=True))
+
+
+def subperiod_decisions(ts, t_end, lo, hi) -> list:
+    """Decision dates whose holding month ends inside [lo, hi]."""
+    return [t for t, e in holding_ends(ts, t_end).items() if pd.Timestamp(lo) <= e <= pd.Timestamp(hi)]
+
+
 # ----------------------------------------------------------------------------- evaluate
 def evaluate(cfg, paths, md, core, port, period: str, methods: list, *, run_id: str, experiment: dict,
              parent_run_id: str, actor: str) -> tuple[dict, dict]:
@@ -204,8 +214,7 @@ def evaluate(cfg, paths, md, core, port, period: str, methods: list, *, run_id: 
             row = {"start": lo.strftime("%Y-%m-%d"), "end": hi.strftime("%Y-%m-%d")}
             for f in ("mom", "lv"):
                 qi = q_df[(q_df.factor == f)]
-                # month labelled by its decision date T; the month's return lands in (T, T']
-                ins = qi[(qi["date"] >= lo - pd.offsets.MonthEnd(1)) & (qi["date"] < hi)]
+                ins = qi[qi["date"].isin(subperiod_decisions(ts, t_end, lo, hi))]
                 ici = ic_df[(ic_df.factor == f) & ic_df["date"].isin(ins["date"])]
                 row[f"{f}_ic_mean"] = float(ici["ic"].mean())
                 row[f"{f}_q5_q1_mean"] = float(ins["q5_q1"].mean())
@@ -219,7 +228,7 @@ def evaluate(cfg, paths, md, core, port, period: str, methods: list, *, run_id: 
     french = {"corr": float("nan"), "n": 0}
     if "FF_MOM" in ff.columns:
         ffm = ff["FF_MOM"].dropna()
-        nxt = {t: (ts[k + 1] if k + 1 < len(ts) else t_end) for k, t in enumerate(ts)}
+        nxt = holding_ends(ts, t_end)
         x = pd.Series({t: qm.loc[t, "q5_q1"] for t in ts if nxt[t] in ffm.index})
         y = pd.Series({t: ffm.loc[nxt[t]] for t in ts if nxt[t] in ffm.index})
         ok = x.notna() & y.notna()

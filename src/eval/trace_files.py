@@ -38,7 +38,8 @@ def _run_cfg(run_dir: Path) -> dict:
 
 
 def backfill_trace_files(run_dir, md) -> list[Path]:
-    """Write whichever of the two files is missing; returns the paths written (md may be None if none is)."""
+    """Write whichever of the two files is missing; returns the paths written.
+    md must be the data the run was made on; without it (None) stock_returns.parquet is left out."""
     d = Path(run_dir)
     todo = [n for n in ("w_mom.parquet", "stock_returns.parquet") if not (d / n).exists()]
     if not todo:
@@ -58,7 +59,7 @@ def backfill_trace_files(run_dir, md) -> list[Path]:
         w = method_weights(states, rs63, skipped.reindex(states.index), cfg)
         w_mom_long(w).to_parquet(d / "w_mom.parquet", index=False)
         wrote.append(d / "w_mom.parquet")
-    if "stock_returns.parquet" in todo:
+    if "stock_returns.parquet" in todo and md is not None:
         metrics = json.loads((d / "metrics.json").read_text(encoding="utf-8"))
         t_end = pd.Timestamp(metrics["period_end"])
         haircut = rc["data"]["delist_haircut"]["base"]

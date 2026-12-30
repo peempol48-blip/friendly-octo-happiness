@@ -1,0 +1,26 @@
+<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Event Rotation · Research replay</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef3f1;color:#142f3c;font:16px/1.65 "Segoe UI",Tahoma,sans-serif}
+header{background:#092f40;color:white;border-top:5px solid #50d7ab}main,header>div{width:min(1100px,92%);margin:auto;padding:30px 0}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(31px,5vw,49px);font-weight:620;letter-spacing:-1.4px}h2{font-size:22px;line-height:1.38;margin-bottom:8px}h3{font-size:17px}header p{color:#cce2e4}small,label{font-size:13px;font-weight:600;color:#516977}header small{color:#79e0c8;letter-spacing:2px}b{font-weight:650}.tag{display:inline-block;background:#ffedc4;border:1px solid #edcf99;color:#6e490c;padding:4px 11px;border-radius:6px;font-size:14px;font-weight:650}section{background:white;border:1px solid #dae3e2;border-radius:15px;margin-bottom:20px;padding:clamp(16px,3vw,28px)}.row,.legend{display:flex;gap:15px;justify-content:space-between;align-items:center;flex-wrap:wrap}.legend{justify-content:flex-start;font-size:14px;font-weight:650}.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:20px 0}.stats div{padding:13px 16px;background:#f1f6f6;border-radius:9px}.stats div:first-child{background:#e0f5ee}.stats strong{display:block;font-size:clamp(22px,3vw,32px);font-weight:600;line-height:1.35;letter-spacing:-.7px}select{max-width:100%;border:1px solid #adc3c8;border-radius:8px;background:#fff;color:#133248;padding:10px;font:inherit}#detail{margin:20px 0 8px;padding:18px;border-left:4px solid #028370;background:#f3f7f7}.note,footer{font-size:14px;color:#506a77}svg{margin:12px 0;font:14px 'Segoe UI',sans-serif;fill:#506a77;width:100%;display:block}footer{padding-bottom:30px}#out{font-variant-numeric:tabular-nums}.warning{color:#9b4818} @media(max-width:650px){.stats{grid-template-columns:1fr 1fr}.stats div{padding:10px}header>div,main{padding:18px 0}.row{gap:7px}svg{font-size:21px}}
+</style>
+<header><div><div class="row"><small>QUANT RESEARCH　 /　 DAILY REPLAY</small><span class="tag">ข้อมูลจำลองเท่านั้น · FIXTURE</span></div><h1>Event Rotation <span style="color:#77d6bf">V3</span></h1><p>เมื่อข่าวออกไปแล้ว โอกาสที่เหลืออยู่หลังซื้อได้จริงมีแค่ไหน</p></div></header>
+<main>
+<section><div class="row"><h2>ผลการตัดสินใจเมื่อจำลองย้อนหลัง</h2><small>2022–2023　 /　 ถือ 1 วันทำการ</small></div>
+<div class="stats">%%CARDS%%</div>
+<p class="note">สามช่องแรกนับหุ้นแต่ละตัวในแต่ละรอบประเมิน เหตุการณ์เดียวมีได้หลายรอบ ส่วน Event blocks นับกลุ่มเหตุการณ์ที่รวมช่วงผลตอบแทนทับซ้อนกันแล้ว</p></section>
+<section><div class="row"><h2>ย้อนดูเหตุการณ์</h2><label for="ev">เลือกตัวอย่างจากหุ้นต้นข่าวและหุ้นที่ผ่านเกณฑ์</label></div>
+<select id="ev"></select><article id="detail"></article><div id="out" class="stats"></div>
+<p class="note">ตัวเลขสี่ช่องเป็นผลที่รู้ภายหลัง อ้างอิงราคาปิดก่อนข่าวและราคาเปิดตามเวลาที่จำลองว่าซื้อได้ ช่องสุดท้ายเปรียบเทียบการเข้าซื้อเร็วกับช้าโดยใช้เวลาออกเดียวกัน เครื่องหมาย — หมายถึงหลักฐานไม่พอ</p></section>
+<section><h2>การเลือกหุ้นกับการถือเงินสด</h2><p>ผลตอบแทนสะสมหลังต้นทุน 10 bps ต่อด้าน · พอร์ตจำลองเริ่มต้น 100,000 USD</p>
+<svg viewBox="0 0 940 322" role="img" aria-label="Cumulative simulated portfolio returns">%%CHART%%<text x="60" y="314">2022</text><text x="496" y="314">2023</text><text x="930" y="314" text-anchor="end">Dec 2023</text></svg>
+<div class="legend">%%LEGEND%%</div><br><p class="note">M2 ใช้แนวโน้มและสภาวะตลาด ส่วน M6 เพิ่มข่าว ความสัมพันธ์บริษัท และประวัติเหตุการณ์ พร้อมสิทธิ์ถือเงินสด ลองเทียบกับ MatchedM2 และ MatchedSPY ซึ่งใช้สัดส่วนลงทุนตาม M6 เพื่อแยกผลจากการถือเงินสด</p>
+</section><section><h2>อ่านผลอย่างไร</h2><p class="warning">ALPHA_NOT_ESTABLISHED　 /　 BLOCKED_DATA</p><p>ชุดจำลองกำหนดให้บางบริษัทตอบสนองต่อข่าวล่าช้าไว้ตั้งแต่ต้น ผลตอบแทนในกราฟแสดงว่าซอฟต์แวร์ทำงานกับสถานการณ์นี้ได้ ข้อมูลจริงยังขาดทั้ง 9 รายการ รวมถึงราคา ข่าว สมาชิกดัชนีย้อนหลัง และหลักฐานสิทธิ์ใช้งาน</p></section>
+<footer>Event Rotation V3　·　Offline report　·　ไม่มีการส่งคำสั่งซื้อขาย</footer></main>
+<script>
+const data=%%DATA%%;const sel=document.getElementById('ev');const pct=n=>n==null?'—':(n>=0?'+':'')+(100*n).toFixed(2)+'%';
+data.forEach((r,i)=>sel.add(new Option(r.cluster+'  /  '+r.security_id+'  ·  '+r.family+'  ·  '+r.status,i)));
+function render(){let r=data[+sel.value],d=document.getElementById('detail');d.replaceChildren();for(let [tag,t] of [['h3',r.status+'  /  '+r.reason+'　 ·　 '+r.evidence_count+' กลุ่มเทียบเคียง'],['p','ประเมิน '+r.decision_at+' UTC　→　ซื้อได้ '+r.entry_at+' UTC　→　ออก '+r.exit_at+' UTC'],['p','โอกาสชนะ SPY หลังต้นทุน '+(r.p_net_excess==null?'—':(100*r.p_net_excess).toFixed(1)+'%')+'　 ·　 ผลตอบแทนส่วนเกินสุทธิที่คาด '+pct(r.expected_net)]]){let el=document.createElement(tag);el.textContent=t;d.append(el)}
+let out=document.getElementById('out');out.replaceChildren();for(let [k,t] of [['total_impact','ผลรวมตั้งแต่ก่อนข่าว'],['missed_reaction','ก่อนเข้าซื้อ'],['remaining','หลังเข้าซื้อ'],['opportunity_decay','ซื้อเร็วลบซื้อช้า']]){let box=document.createElement('div'),label=document.createElement('small'),n=document.createElement('strong');label.textContent=t;n.textContent=pct(r[k]);box.append(label,n);out.append(box)}}
+sel.onchange=render;render();
+</script></html>

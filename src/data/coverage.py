@@ -54,14 +54,14 @@ def build_coverage(cfg, paths) -> dict:
         "mean_computable_share_mom": float(cov["computable_share_mom"].mean()) if len(cov) else None,
         "mean_computable_share_lv": float(cov["computable_share_lv"].mean()) if len(cov) else None,
     }
-    suspect = pd.DataFrame(columns=["id", "date", "end_date", "value", "overridden"])
+    suspect = pd.DataFrame(columns=["id", "member_from", "member_to", "median_dollar_volume", "decided"])
     qp = paths.data / "data_quality.csv"
     if qp.exists():
         q = pd.read_csv(qp)
         suspect = q.loc[q["flag"] == "low_dollar_volume", ["id", "date", "end_date", "value", "overridden"]]
         suspect = suspect.rename(columns={"date": "member_from", "end_date": "member_to",
-                                          "value": "median_dollar_volume", "overridden": "excluded"})
-    summary["suspect_series"] = sorted(suspect["id"].tolist())
+                                          "value": "median_dollar_volume", "overridden": "decided"})
+    summary["suspect_series"] = sorted(suspect.loc[~suspect["decided"].astype(bool), "id"])      # still undecided
     write_json(paths.reports / "coverage_summary.json", summary)
     (paths.reports / "coverage_report.html").write_text(_html(cfg, cov, miss, yearly, summary, suspect),
                                                         encoding="utf-8", newline="\n")
@@ -95,7 +95,8 @@ def _html(cfg, cov, miss, yearly, summary, suspect) -> str:
             f"<h2>Yearly minimum priced share</h2>{table(yr, f)}"
             f"<h2>Suspect series ({len(suspect)})</h2><p>Members whose Yahoo series trades less than the "
             f"data-hygiene threshold while in the index: probably a different security under the same ticker. "
-            f"They stay in the data until the human adds them to <code>data/overrides.csv</code> "
-            f"(rows ready to copy in <code>data/overrides_suggested.csv</code>).</p>{table(suspect, f)}"
+            f"Rows with decided = True are settled: excluded or masked in <code>data/overrides.csv</code>, or checked "
+            f"and kept in <code>data/identity_notes.csv</code>. The others stay in the data until the human decides "
+            f"(<code>data/overrides_suggested.csv</code>).</p>{table(suspect, f)}"
             f"<h2>Top missing names</h2>{table(miss.head(40), f)}"
             f"<h2>Monthly coverage</h2>{table(cov, f)}</body></html>")

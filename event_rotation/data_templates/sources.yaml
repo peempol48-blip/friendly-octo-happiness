@@ -1,0 +1,61 @@
+actions_verified: false
+availability_verified: false
+coverage_verified: false
+delistings_verified: false
+historical_constituents_verified: false
+tables:
+  bars:
+    authorized: false
+    license: ''
+    rename: {}
+    sha256: ''
+  context:
+    authorized: false
+    license: ''
+    rename: {}
+    sha256: ''
+  corporate_actions:
+    authorized: false
+    license: ''
+    rename: {}
+    sha256: ''
+  edges:
+    authorized: false
+    license: ''
+    rename: {}
+    sha256: ''
+  events:
+    authorized: false
+    license: ''
+    rename: {}
+    sha256: ''
+  flow_observations:
+    authorized: false
+    license: ''
+    rename: {}
+    sha256: ''
+  fundamentals:
+    authorized: false
+    license: ''
+    rename: {}
+    sha256: ''
+  membership:
+    authorized: false
+    license: ''
+    rename: {}
+    sha256: ''
+  news_versions:
+    authorized: false
+    license: ''
+    rename: {}
+    sha256: ''
+  sectors:
+    authorized: false
+    license: ''
+    rename: {}
+    sha256: ''
+  securities:
+    authorized: false
+    license: ''
+    rename: {}
+    sha256: ''

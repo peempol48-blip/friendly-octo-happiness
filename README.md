@@ -15,6 +15,18 @@ cannot show, not to claim it found a profitable signal.
 - **Guards:** no look-ahead (`PITView`), sealed holdout, every real-data evaluation is a ledger trial, a
   formula language with a unit rule, deterministic outputs verified by hash.
 
+## Walk-forward, readiness and event diagnostics
+
+Read the [Thai usage guide](docs/USAGE_TH.md) and [Events guide](docs/EVENTS_TH.md).
+Start a fresh checkout with the synthetic demo below. To run the separate daily event demo,
+use the [Event Rotation instructions](event_rotation/README.md) in its own Python 3.11 environment.
+
+On Windows, `CHECK_AND_VIEW.bat` verifies an existing pair of development runs.
+`CHECK_EVENTS.bat --check-only` checks event fixtures and replays an existing verified E6 selection
+across year boundaries. Both require local inputs. Run `CHECK_EVENTS.bat` to open the dashboard after
+the checks. User approvals, new experiment ledgers, raw market data and local results are excluded.
+The results section below describes an earlier snapshot. Recompute locally before interpreting a new run.
+
 ## Try it in three commands
 
 ```powershell

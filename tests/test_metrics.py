@@ -93,3 +93,13 @@ def test_break_even_bisection():
     assert be0 == 0.0
     behi, cens = break_even(lambda c: 9.0, hurdle=0.5, lo=0, hi=500, tol=0.5)
     assert behi == 500 and cens
+
+
+def test_subperiod_uses_the_holding_month_even_when_the_year_ends_on_a_weekend():
+    from src.eval.metrics import subperiod_decisions
+
+    ts = pd.to_datetime(["2005-11-30", "2005-12-30", "2006-01-31"])       # 31 Dec 2005 is a Saturday
+    t_end = pd.Timestamp("2006-02-28")
+    first = subperiod_decisions(ts, t_end, "2005-01-01", "2005-12-31")
+    second = subperiod_decisions(ts, t_end, "2006-01-01", "2006-12-31")
+    assert first == [ts[0]] and second == [ts[1], ts[2]]                  # the 30 Dec decision earns January 2006

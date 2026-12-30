@@ -12,6 +12,7 @@ from src.agent.llm import AnthropicAgent, MockAgent, ProposalError, get_agent
 from src.agent.report import build_agent_input
 from src.agent.reviewer import MockReviewer
 from src.agent.runner import ProposalRejected, validate_proposal
+from src.manifest import sha256_file
 from src.paths import REPO, Paths
 from tests.fixtures.make_synthetic import make_synthetic
 
@@ -146,6 +147,43 @@ def test_mock_reviewer_vetoes_overclaim_and_missing_caveat():
 
 
 # ---------------------------------------------------------------- end to end
+def test_stale_agent_parent_rejected_before_proposing(agent_root, fx_cfg, monkeypatch):
+    from src.agent.runner import run_agent_demo
+
+    monkeypatch.setattr("src.runs.data_fingerprint", lambda _: "rebuilt")
+    with pytest.raises(ProposalRejected, match="current data"):
+        run_agent_demo(fx_cfg, agent_root.paths, checks={}, agent=object())
+
+
+def test_config_change_requires_new_baselines(agent_root, fx_cfg):
+    from src.agent.runner import run_agent_demo
+
+    changed = fx_cfg.model_copy(update={"seed": fx_cfg.seed + 1})
+    with pytest.raises(ProposalRejected, match="current data"):
+        run_agent_demo(changed, agent_root.paths, checks={}, agent=object())
+
+
+def test_unverified_parent_rejected_before_proposing(agent_root, fx_cfg, monkeypatch):
+    from src.agent.runner import run_agent_demo
+
+    monkeypatch.setattr("src.agent.runner.sha256_file", lambda _: "mismatch")
+    with pytest.raises(ProposalRejected, match="unverified"):
+        run_agent_demo(fx_cfg, agent_root.paths, checks={}, agent=object())
+
+
+def test_agent_requires_same_holding_months(tmp_path, fx_cfg):
+    from src.agent.runner import compute_vs_parent
+
+    for i, name in enumerate(("base", "variant")):
+        d = tmp_path / name
+        d.mkdir()
+        pd.DataFrame(dict(date=pd.date_range("2018-01-31", periods=5 + i, freq="ME"), method="static",
+                          cost_bps=fx_cfg.costs_bps.base, haircut="base", excess=0.01)).to_parquet(
+            d / "monthly_returns.parquet")
+    with pytest.raises(ProposalRejected, match="holding months"):
+        compute_vs_parent(fx_cfg, tmp_path / "base", tmp_path / "variant")
+
+
 def test_agent_demo_end_to_end(agent_root, fx_cfg):
     from src.agent.runner import run_agent_demo
     from src.ledger import read_ledger
@@ -153,6 +191,10 @@ def test_agent_demo_end_to_end(agent_root, fx_cfg):
     out = run_agent_demo(fx_cfg, agent_root.paths, checks={"agent_real_allowed": False}, log=lambda *_: None)
     d = out.run_dir
     assert out.mock is True
+    manifest = json.loads((d / "run_manifest.json").read_text(encoding="utf-8"))
+    assert {"metrics.json", "memo.md", "g4.json", "review.json", "proposal.json",
+            "monthly_returns.parquet"} <= set(manifest["outputs"])
+    assert all(sha256_file(d / k) == v for k, v in manifest["outputs"].items())
     m = json.loads((d / "metrics.json").read_text(encoding="utf-8"))
     assert m["experiment"]["type"] == "hold_buffer" and m["parent_run_id"] == agent_root.validation.run_id
     vp = m["vs_parent"]

@@ -17,6 +17,7 @@ from pathlib import Path
 
 from src.config import config_hash
 from src.manifest import utc_now, write_json
+from src.runs import data_fingerprint
 
 STEPS = ("data_check", "baseline", "mine", "placebo", "confirm", "walkforward", "report")
 FINISHED = ("done", "skipped")
@@ -74,7 +75,7 @@ def _new_session(cfg, paths, roles) -> tuple[Path, dict]:
     d = research_dir(paths) / sid
     d.mkdir(parents=True)
     state = {"session_id": sid, "created_utc": utc_now(), "config_hash": config_hash(cfg),
-             "snapshot_id": cfg.data.snapshot_id, "provider": roles.provider, "mock": bool(roles.mock),
+             "snapshot_id": cfg.data.snapshot_id, "data_hash": data_fingerprint(paths), "provider": roles.provider, "mock": bool(roles.mock),
              "why_mock": roles.why if roles.mock else "", "proposer": roles.miner.label,
              "critic": roles.critic.label, "analyst": roles.analyst.label,
              "mining_session": None, "rounds_done": 0, "spent_usd": 0.0, "n_vetoed": 0, "vetoed": [], "steps": {}}
@@ -271,16 +272,22 @@ STEP_FUNCS = {"data_check": _data_check, "baseline": _baseline, "mine": _mine, "
 def run_research(cfg, paths, checks: dict, provider: str | None = None, rounds: int | None = None,
                  resume: str | None = None, log=print, roles=None) -> Path:
     """Run (or resume) one research session and return its folder. `resume` is a session id or "latest"."""
+    from src.engine import NotBuiltError, check_built
     from src.research.roles import get_roles
 
+    try:
+        check_built(cfg, paths)
+    except NotBuiltError as e:
+        raise ResearchError(f"{e}. Nothing was run") from e
     roles = roles or get_roles(cfg, checks, provider, load_env=not paths.fixture)
     if resume:
         d = latest_unfinished(paths) if resume == "latest" else research_dir(paths) / resume
         if d is None or not (d / "state.json").exists():
             raise ResearchError(f"no research session to resume ({resume}) under {research_dir(paths)}")
         state = load_state(d)
-        if state["config_hash"] != config_hash(cfg) or state["snapshot_id"] != cfg.data.snapshot_id:
-            raise ResearchError(f"session {d.name} was made with another config or snapshot; start a new session")
+        if (state["config_hash"], state["snapshot_id"], state.get("data_hash")) != \
+                (config_hash(cfg), cfg.data.snapshot_id, data_fingerprint(paths)):
+            raise ResearchError(f"session {d.name} was made with another config, snapshot or data; start a new session")
     else:
         d, state = _new_session(cfg, paths, roles)
     cache: dict = {}

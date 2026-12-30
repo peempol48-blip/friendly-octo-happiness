@@ -47,6 +47,9 @@ def readme_results_block(cfg, paths) -> str:
                 + f"G1 Low Vol {_pf(gates['G1']['lv']['pass'])}; G3a state dependence {_pf(gates['G3a']['pass'])}; "
                 + "G3b timing value: " + ", ".join(f"{k} {_pf(g3b.get(k, {}).get('pass'))}"
                                                   for k in ("market_only", "factor_only", "both")) + "."]
+        if gates.get("G4"):
+            out[-1] += f" G4 agent variant{' (MOCK AGENT, no LLM called)' if gates['G4'].get('mock') else ''} " \
+                       f"{_pf(gates['G4']['pass'])}: one experiment on validation."
     surv = _load(paths.reports / "survivorship.json")
     if surv:
         s = survivorship_lines(surv)

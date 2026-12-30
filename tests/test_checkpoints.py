@@ -83,6 +83,13 @@ def test_require_prereg_sections_names_every_missing_one(tmp_path):
     assert "Addendum E6" in str(e.value) and "Addendum E7" in str(e.value)
     assert "Addendum E5" not in str(e.value)
 
+    # a mention inside another section is not the section
+    (root / "prereg.md").write_text("# prereg\n\n## Addendum E5\nsee Addendum E6 and Addendum E7\n", encoding="utf-8")
+    _git(root, "commit", "-qam", "mention")
+    _git(root, "tag", "-f", "prereg-v1")
+    with pytest.raises(CheckpointError, match="Addendum E6, Addendum E7"):
+        require_prereg_sections(root, wanted)
+
     # an edit that is committed but not tagged does not count
     (root / "prereg.md").write_text("# prereg\n\n## Addendum E5\n## Addendum E6\n## Addendum E7\n", encoding="utf-8")
     _git(root, "add", ".")

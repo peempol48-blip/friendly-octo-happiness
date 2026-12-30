@@ -52,6 +52,13 @@ def _manifest(path, command, cfg, snapshot_id, started, outputs=None, determinis
                        determinism=determinism or {}, repo_root=REPO, extra=extra)
 
 
+def _side_manifest(paths, name, command, fixture, cfg, started, outputs) -> None:
+    """run_manifest for a command that has no run folder of its own: reports/manifests/<name>.json (latest call)."""
+    p = paths.reports / "manifests" / f"{name}.json"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    _manifest(p, command + (" --fixture" if fixture else ""), cfg, cfg.data.snapshot_id, started, outputs=outputs)
+
+
 @app.command()
 def fetch(fixture: bool = typer.Option(False, "--fixture", help="Write the offline synthetic snapshot.")):
     """Download raw data (constituents, prices, ^GSPC, SPY, DTB3, French Mom) into a snapshot."""
@@ -142,12 +149,17 @@ def backtest(
     if period not in ("train", "validation"):
         _fail("--period must be train or validation (the holdout has its own human-only command)")
     _guard_real(fixture)
-    from src.engine import EngineError, run_backtest
+    from src.engine import METHODS, EngineError, NotBuiltError, run_backtest
     from src.execution import AccountingError
 
     paths, cfg = _ctx(fixture, config)
+    unknown = [] if methods == "all" else sorted({m.strip() for m in methods.split(",")} - set(METHODS))
+    if unknown:
+        _fail(f"unknown methods {', '.join(unknown)}; choose from {', '.join(METHODS)}. Nothing was run")
     try:
         res = run_backtest(cfg, paths, period, methods=methods, log=typer.echo)
+    except NotBuiltError as e:
+        _fail(f"{e}. Nothing was run and no trial was added")
     except (EngineError, AccountingError) as e:
         _fail(f"backtest failed (ledgered as invalid): {e}")
     g0 = res.metrics["g0"]
@@ -156,6 +168,22 @@ def backtest(
     typer.echo(f"ledger: {paths.ledger}")
     if not g0["pass"]:
         _fail("G0 failed: the run is invalid (still counted as a trial). " + "; ".join(g0["notes"]), code=3)
+
+
+STALE_WARNING = ("WARNING: these runs were not made on the current data (it changed, or a confirmed fix waits for "
+                 "`build`); run `build` and both backtests again")
+
+
+def _write_gates(cfg, paths, tr, va, command: str, fixture: bool, started: str):
+    """gates.json, the diagnostics and their manifest for one run pair, whichever command asked for them."""
+    from src.runs import write_gates_report
+
+    out, report = write_gates_report(cfg, paths, tr, va, created_utc=started)
+    diag = va["dir"] / "diagnostics_posthoc.json"
+    _manifest(va["dir"] / "gates_run_manifest.json", command + (" --fixture" if fixture else ""), cfg,
+              cfg.data.snapshot_id, started, outputs={"gates.json": out, "diagnostics_posthoc.json": diag},
+              extra={"train_run_id": tr["run_id"], "validation_run_id": va["run_id"]})
+    return out, diag, report
 
 
 @app.command()
@@ -170,7 +198,7 @@ def gates(
     _guard_real(fixture)
     from src.gates import explain
     from src.manifest import utc_now
-    from src.runs import RunLookupError, latest_pair, write_gates_report
+    from src.runs import RunLookupError, is_stale, latest_pair
 
     started = utc_now()
     paths, cfg = _ctx(fixture)
@@ -178,11 +206,9 @@ def gates(
         tr, va = latest_pair(paths, run)
     except RunLookupError as e:
         _fail(str(e))
-    out, report = write_gates_report(cfg, paths, tr, va, created_utc=started)
-    diag = va["dir"] / "diagnostics_posthoc.json"
-    _manifest(va["dir"] / "gates_run_manifest.json", "gates" + (" --fixture" if fixture else ""), cfg,
-              cfg.data.snapshot_id, started, outputs={"gates.json": out, "diagnostics_posthoc.json": diag},
-              extra={"train_run_id": tr["run_id"], "validation_run_id": va["run_id"]})
+    if is_stale(paths, va):
+        typer.echo(STALE_WARNING)
+    out, diag, report = _write_gates(cfg, paths, tr, va, "gates", fixture, started)
     for line in explain(report):
         typer.echo(line)
     typer.echo(f"gates written: {out}")
@@ -196,6 +222,7 @@ def handtrace(
     fixture: bool = typer.Option(False, "--fixture"),
 ):
     """Export a hand-trace pack for n stocks at one rebalance date."""
+    from src.engine import NotBuiltError
     from src.handtrace import HandTraceError, export_handtrace
     from src.manifest import utc_now
 
@@ -203,7 +230,7 @@ def handtrace(
     paths, cfg = _ctx(fixture)
     try:
         out = export_handtrace(cfg, paths, date, n, log=typer.echo)
-    except HandTraceError as e:
+    except (HandTraceError, NotBuiltError) as e:
         _fail(str(e))
     _manifest(out / "run_manifest.json", f"handtrace --date {date} --n {n}" + (" --fixture" if fixture else ""),
               cfg, cfg.data.snapshot_id, started,
@@ -232,7 +259,7 @@ def agent(
     try:
         res = run_agent_demo(cfg, paths, checks, log=typer.echo, provider=provider)
     except (ProposalRejected, EngineError) as e:
-        _fail(f"proposal rejected (ledgered): {e}")
+        _fail(f"proposal rejected: {e}")
     if res.mock:
         typer.echo(f"MOCK AGENT: the proposal came from config demo_default, not from an LLM ({res.why})")
     else:
@@ -244,7 +271,11 @@ def agent(
     typer.echo(f"outputs: {res.run_dir}  (memo.md, proposal.json, review.json, g4.json, metrics.json)")
     _manifest(res.run_dir / "agent_manifest.json", "agent" + (" --fixture" if fixture else ""), cfg,
               cfg.data.snapshot_id, started, outputs={n: res.run_dir / n for n in
-                                                      ("memo.md", "proposal.json", "review.json", "g4.json")})
+                                                      ("metrics.json", "agent_input.json", "memo_template.md", "memo.md",
+                                                       "memo_check.json", "proposal.json", "review.json", "g4.json")})
+    from src.runs import latest_pair
+
+    _write_gates(cfg, paths, *latest_pair(paths, res.proposal["parent_run_id"]), "agent", fixture, started)  # with G4
 
 
 MODES = {"1": "view", "2": "demo", "3": "baseline", "4": "research"}
@@ -366,7 +397,7 @@ def open_lab(
         _launch("real", port, no_app)
     else:
         _guard_real(False)
-        from src.runs import reusable_pair
+        from src.runs import reusable_pair, unbuilt_changes
 
         paths, cfg = _ctx(False)
         pair = None if force else reusable_pair(paths, cfg)
@@ -380,6 +411,8 @@ def open_lab(
                 _fail("ยกเลิกแล้ว ไม่ได้รันอะไร", code=1)
             steps = [["backtest", "--period", "train"], ["backtest", "--period", "validation"],
                      ["gates", "--latest"], ["breakdown"]]
+            if unbuilt_changes(paths):
+                steps.insert(0, ["build"])
         for args in steps:
             _step(args)
         _show_runs(fixture=False)
@@ -407,7 +440,7 @@ def walkforward(fixture: bool = typer.Option(False, "--fixture")):
     _guard_sections(fixture, ("Addendum E6",))
     from src.eval.walkforward import walk_forward
     from src.manifest import utc_now
-    from src.runs import RunLookupError, latest_pair
+    from src.runs import RunLookupError, is_stale, latest_pair
 
     started = utc_now()
     paths, cfg = _ctx(fixture)
@@ -415,7 +448,12 @@ def walkforward(fixture: bool = typer.Option(False, "--fixture")):
         tr, va = latest_pair(paths)
     except RunLookupError as e:
         _fail(str(e))
-    res = walk_forward(cfg, paths, tr, va)
+    if is_stale(paths, va):
+        _fail(STALE_WARNING)
+    try:
+        res = walk_forward(cfg, paths, tr, va)
+    except (ValueError, KeyError, OSError) as exc:
+        _fail(str(exc))
     for y in res["test_years"]:
         typer.echo(f"  {y}: {res['chosen'][y]}")
     g = res["gate"]
@@ -493,19 +531,29 @@ def breakdown(fixture: bool = typer.Option(False, "--fixture")):
     per-year view and month trace read). Reads run files and the dev panel only; never a new trial."""
     from src.eval.by_year import write_by_year
     from src.eval.trace_files import backfill_trace_files
+    from src.manifest import utc_now
+    from src.runs import is_stale, list_runs
 
+    started = utc_now()
     paths, cfg = _ctx(fixture)
+    stale = {r["run_id"] for r in list_runs(paths) if is_stale(paths, r)}
     runs = [d for d in sorted(paths.runs.glob("*"))
             if (d / "quintile_returns.parquet").exists() and (d / "run_manifest.json").exists()]
     md, n_trace = None, 0
     for d in runs:
         write_by_year(d)
-        if not ((d / "w_mom.parquet").exists() and (d / "stock_returns.parquet").exists()):
+        if d.name in stale:       # its prices are gone: only the file that needs no prices can be recreated
+            n_trace += len(backfill_trace_files(d, None))
+            if not (d / "stock_returns.parquet").exists():
+                typer.echo(f"  {d.name}: made on other data than the current panel; stock_returns.parquet not written")
+        elif not ((d / "w_mom.parquet").exists() and (d / "stock_returns.parquet").exists()):
             if md is None:
                 from src.engine import load_dev_data
 
                 md = load_dev_data(cfg, paths)
             n_trace += len(backfill_trace_files(d, md))
+    _side_manifest(paths, "breakdown", "breakdown", fixture, cfg, started,
+                   {f"{d.name}/by_year.csv": d / "by_year.csv" for d in runs})
     typer.echo(f"by_year.csv written for {len(runs)} runs; {n_trace} trace files backfilled under {paths.runs}")
 
 
@@ -700,12 +748,14 @@ def mine_report(
 def readme_table(fixture: bool = typer.Option(False, "--fixture", help="print the block for the fixture; never writes")):
     """Rewrite the results block of README.md from the latest run pair, gates, survivorship and research session.
     Reads run files only (train and validation); not a trial. With --fixture it only prints the block."""
+    from src.manifest import utc_now
     from src.paths import REPO
     from src.research.readme import readme_results_block, update_readme
     from src.runs import RunLookupError
 
     paths, cfg = _ctx(fixture)
     try:
+        started = utc_now()
         block = readme_results_block(cfg, paths)
     except RunLookupError as e:
         _fail(str(e))
@@ -717,7 +767,64 @@ def readme_table(fixture: bool = typer.Option(False, "--fixture", help="print th
         changed = update_readme(REPO / "README.md", block)
     except ValueError as e:
         _fail(str(e))
+    _side_manifest(paths, "readme_table", "readme-table", fixture, cfg, started, {"README.md": REPO / "README.md"})
     typer.echo(f"README.md results block {'updated' if changed else 'already up to date'}")
+
+
+@app.command()
+def datacheck(
+    fixture: bool = typer.Option(False, "--fixture"),
+    accept: bool = typer.Option(False, "--accept-proposed", help="human only: append the `propose` rows of the file you "
+                                                                 "reviewed to overrides.csv and ticker_map.csv"),
+):
+    """Compare price fields with each other and write data/data_fixes_proposed.csv for review. Reads the built
+    development panel only; changes no data, runs no backtest, adds no trial."""
+    import pandas as pd
+
+    from src.data.checks import accept_proposals, load_identity, propose_fixes
+    from src.manifest import utc_now
+
+    started = utc_now()
+    paths, cfg = _ctx(fixture)
+    if accept:
+        files = [paths.data / n for n in ("data_fixes_proposed.csv", "overrides.csv", "ticker_map.csv")]
+        if not files[0].exists():
+            _fail(f"{files[0]} not found; run `datacheck` first and read it")
+        try:
+            n_ov, n_map = accept_proposals(*files)
+        except ValueError as e:
+            _fail(str(e))
+        _side_manifest(paths, "datacheck", "datacheck --accept-proposed", fixture, cfg, started,
+                       {f.name: f for f in files})
+        typer.echo(f"added {n_ov} rows to overrides.csv and {n_map} to ticker_map.csv; earlier rows are unchanged")
+        typer.echo("next: run `build`, then both backtests" if n_ov + n_map else "nothing to add")
+        return
+    if not (paths.processed / "panel_dev.parquet").exists():
+        _fail(f"no processed panel at {paths.processed}; run `build` first")
+    from src.data.build_panel import MARKET_IDS, BuildError, load_overrides
+
+    try:
+        ov = load_overrides(paths.data / "overrides.csv")
+    except BuildError as e:
+        _fail(str(e))
+    ov = ov[ov["field"] == "event_return"]
+    panel = pd.read_parquet(paths.processed / "panel_dev.parquet")
+    panel = panel[(panel["date"] <= cfg.dev_end) & ~panel["id"].isin(MARKET_IDS)]
+    uni = pd.read_parquet(paths.processed / "universe.parquet")
+    try:
+        out = propose_fixes(panel, uni[uni["date"] <= cfg.dev_end], load_identity(paths.data / "identity_notes.csv"),
+                            cfg.dev_end, decided=set(zip(ov["id"], ov["date"], strict=True)))
+    except ValueError as e:
+        _fail(str(e))
+    dst = paths.data / "data_fixes_proposed.csv"
+    with dst.open("w", encoding="utf-8", newline="") as fh:
+        out.to_csv(fh, index=False, lineterminator="\n")
+    for s in ("propose", "review"):
+        typer.echo(f"  {s}: {int((out['status'] == s).sum())}")
+    _side_manifest(paths, "datacheck", "datacheck", fixture, cfg, started, {dst.name: dst})
+    typer.echo(f"proposals: {dst}")
+    typer.echo("No data was changed. Read the file and delete the `propose` rows you do not accept, then run "
+               "`datacheck --accept-proposed` to add the rest to overrides.csv and ticker_map.csv, and `build`.")
 
 
 tickermap_app = typer.Typer(no_args_is_help=True,
@@ -731,8 +838,10 @@ def tickermap_suggest(fixture: bool = typer.Option(False, "--fixture")):
     import pandas as pd
 
     from src.data.tickermap import suggest
+    from src.manifest import utc_now
 
-    paths, _cfg = _ctx(fixture)
+    started = utc_now()
+    paths, cfg = _ctx(fixture)
     src = paths.data / "ticker_map_candidates.csv"
     if not src.exists():
         _fail(f"{src} not found; run `build` first")
@@ -740,6 +849,7 @@ def tickermap_suggest(fixture: bool = typer.Option(False, "--fixture")):
     dst = paths.data / "ticker_map_suggested.csv"
     with dst.open("w", encoding="utf-8", newline="") as fh:
         out.to_csv(fh, index=False, lineterminator="\n")
+    _side_manifest(paths, "tickermap_suggest", "tickermap suggest", fixture, cfg, started, {dst.name: dst})
     counts = out["group"].value_counts()
     for g in ("one_to_one", "many", "no_gain"):
         typer.echo(f"  {g}: {int(counts.get(g, 0))}")
@@ -789,12 +899,16 @@ def forward_score(fixture: bool = typer.Option(False, "--fixture")):
     """Realised return of each recorded month that has a later record, vs equal-weight members and SPY."""
     _guard_sections(fixture, ("Addendum E7",))
     from src.forward import ForwardRefused, score
+    from src.manifest import utc_now
 
+    started = utc_now()
     paths, cfg = _ctx(fixture)
     try:
         out = score(cfg, paths, _forward_fetcher(fixture, paths, cfg), log=typer.echo)
     except ForwardRefused as e:
         _fail(f"forward score refused: {e}")
+    _side_manifest(paths, "forward_score", "forward score", fixture, cfg, started,
+                   {"scores.csv": paths.forward / "scores.csv"})
     for r in out.to_dict("records"):
         typer.echo(f"  {r['month']} {r['portfolio']}: {100 * r['ret']:.2f}% (equal-weight members "
                    f"{100 * r['ew_ret']:.2f}%, SPY {100 * r['spy_ret']:.2f}%), month {r['n_months_so_far']}")

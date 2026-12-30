@@ -34,6 +34,18 @@ def placebo_dir(paths, snapshot_id) -> Path:
     return paths.runs / "mining_placebo" / str(snapshot_id)
 
 
+def placebo_path(paths, snapshot_id, name: str) -> Path:
+    """Where the result `name` for the data now on disk is, or goes. A result computed on other data keeps its
+    file; the new one goes to a subfolder named after the current data."""
+    from src.mining.store import on_current_data
+    from src.runs import data_fingerprint
+
+    p = placebo_dir(paths, snapshot_id) / name
+    if p.exists() and not on_current_data(paths, json.loads(p.read_text(encoding="utf-8"))):
+        return p.parent / str(data_fingerprint(paths))[:12] / name
+    return p
+
+
 # ----------------------------------------------------------------------------- permutation placebo
 def _rank_pairs(ctx, values: dict) -> list:
     """Per month: (ranks of the formula values, centred ranks of the forward returns) over the names that
@@ -99,7 +111,7 @@ def _ledger_row(cfg, paths, run_id: str, method: str, params: dict, notes: str) 
 
 
 def g5p_pass(paths, snapshot_id, h: str) -> bool | None:
-    p = placebo_dir(paths, snapshot_id) / f"perm_{h}.json"
+    p = placebo_path(paths, snapshot_id, f"perm_{h}.json")
     if not p.exists():
         return None
     return bool(json.loads(p.read_text(encoding="utf-8"))["pass"])
@@ -112,19 +124,20 @@ def g5p_for_passers(cfg, paths, ctx, log=print) -> list[dict]:
     from src.mining.pipeline import _seed
     from src.mining.score import factor_values
     from src.mining.store import passed
+    from src.runs import data_fingerprint
 
     snap = cfg.data.snapshot_id
-    d = placebo_dir(paths, snap)
     out = []
     for r in passed(paths, snap, cfg.mining).itertuples():
-        p = d / f"perm_{r.hash}.json"
+        p = placebo_path(paths, snap, f"perm_{r.hash}.json")
         if p.exists():
             out.append({**json.loads(p.read_text(encoding="utf-8")), "reused": True})
             continue
         res = permutation_placebo(ctx, factor_values(ctx, parse(r.expr)), cfg.research.placebo_permutations,
                                   _seed(cfg, r.hash))
-        rec = {"hash": r.hash, "expr": r.expr, **res, "quantile": QUANTILE, "created_utc": utc_now()}
-        d.mkdir(parents=True, exist_ok=True)
+        rec = {"hash": r.hash, "expr": r.expr, **res, "quantile": QUANTILE, "created_utc": utc_now(),
+               "data_hash": data_fingerprint(paths)}
+        p.parent.mkdir(parents=True, exist_ok=True)
         write_json(p, rec)
         verdict = "G5p PASS" if res["pass"] else "G5p FAIL"
         append_rows(paths.ledger, [_ledger_row(
@@ -206,9 +219,10 @@ def random_placebo(cfg, paths, ctx, log=print) -> dict:
     from src.manifest import utc_now, write_json
     from src.mining.pipeline import _seed
     from src.mining.score import score_candidate
+    from src.runs import data_fingerprint
 
     snap = cfg.data.snapshot_id
-    p = placebo_dir(paths, snap) / "random.json"
+    p = placebo_path(paths, snap, "random.json")
     if p.exists():
         return {**json.loads(p.read_text(encoding="utf-8")), "reused": True}
     seed = int(cfg.seed) + RANDOM_SEED_OFFSET
@@ -232,7 +246,7 @@ def random_placebo(cfg, paths, ctx, log=print) -> dict:
                                   "random formula: " + ("G5 PASS" if g["pass"] else "G5 FAIL")))
         log(f"  [random] {e}  ->  " + ("G5 PASS" if g["pass"] else "G5 FAIL"))
     n_pass = int(sum(r["g5_pass"] for r in rows))
-    res = clean({"snapshot_id": snap, "seed": seed, "n": len(rows), "n_g5_pass": n_pass,
+    res = clean({"snapshot_id": snap, "data_hash": data_fingerprint(paths), "seed": seed, "n": len(rows), "n_g5_pass": n_pass,
                  "pass_rate": n_pass / len(rows) if rows else None, "rows": rows, "created_utc": utc_now(),
                  "note": "reported, never gated: the G5 pass rate of blind search over the formula language"})
     p.parent.mkdir(parents=True, exist_ok=True)

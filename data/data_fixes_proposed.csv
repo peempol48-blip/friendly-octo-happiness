@@ -1,0 +1,3 @@
+status,check,id,date,field,value,reason
+propose,reused_ticker,HWM,2018-12-31,exclude_until,true,"member since 2001-01-31 but Yahoo history starts about 2016-11-30: another company's prices on 26 member months; the spell reaches the last development month, so check when the series becomes the member's own"
+review,split_and_dividend,DXC,2015-11-30,event_return,,"split 1.7412 and a dividend of 26.6% on one day: price return -20.50%, adjusted return +8.37%; fill in the day's true total return, or leave the row out"

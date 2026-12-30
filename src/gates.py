@@ -134,7 +134,7 @@ def explain(report: dict) -> list[str]:
                                                     + "; ".join(g["reasons"])))
     if report.get("G4"):
         g = report["G4"]
-        lines.append("G4 agent variant: " + ("PASS" if g["pass"] else "FAIL - not met: " + "; ".join(g["reasons"])))
+        lines.append("G4 agent variant" + (" (MOCK AGENT, no LLM called)" if g.get("mock") else "") + ": " + ("PASS" if g["pass"] else "FAIL - not met: " + "; ".join(g["reasons"])))
     return lines
 
 
